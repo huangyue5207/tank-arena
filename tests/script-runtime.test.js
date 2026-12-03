@@ -424,6 +424,28 @@ test('deepseek does not fire into the spawn corner and turns toward the exit', (
   assert.ok(cmd.throttle > 0.5);
 });
 
+test('gemini leaves its seat after a short hold instead of camping the match', () => {
+  const script = createGemini({ id: 'gemini', name: 'gemini' });
+  const self = { id: 'gemini', x: 900, y: 350, heading: Math.PI, turret: Math.PI, cooldown: 0, alive: true };
+  const other = { id: 'claude', x: 300, y: 470, heading: 0, turret: 0, alive: true };
+  const sitting = baseView({
+    time: 0.4,
+    self,
+    tanks: [self, other],
+    map: { width: 1200, height: 700, walls: WALLS },
+  });
+  const early = clampCommand(script.update(sitting));
+  assert.ok(Math.abs(early.throttle) < 0.2, 'a fresh angle is a short hold, not an immediate drive');
+  const laterView = baseView({
+    time: 7,
+    self,
+    tanks: [self, other],
+    map: { width: 1200, height: 700, walls: WALLS },
+  });
+  const later = clampCommand(script.update(laterView));
+  assert.ok(later.throttle > 0.3, 'after a few seconds gemini drives to the next angle');
+});
+
 test('gemini holds a verified bank and does not spray a blocked direct shot', () => {
   const script = createGemini({ id: 'gemini', name: 'gemini' });
   const walls = [

@@ -273,6 +273,61 @@ function campIntruder(self, enemy) {
   return Boolean(enemy) && distance(self, enemy) < 220;
 }
 
+const ROAM = [
+  { x: 300, y: 230 },
+  { x: 660, y: 230 },
+  { x: 420, y: 470 },
+  { x: 180, y: 350 },
+  { x: 540, y: 590 },
+  { x: 780, y: 470 },
+];
+
+const roams = new WeakMap();
+
+function roamFor(key) {
+  let roam = roams.get(key);
+  if (!roam) {
+    roam = { anchor: null, since: 0, until: 0, goal: null };
+    roams.set(key, roam);
+  }
+  return roam;
+}
+
+function breakOrbit(view, config) {
+  if (config.goal || !config.dodge) return null;
+  const self = view.self;
+  const roam = roamFor(config.dodge);
+  if (view.time < roam.until && roam.goal) {
+    if (distance(self, roam.goal) < 56) roam.until = 0;
+    else return roam.goal;
+  }
+  if (!roam.anchor) {
+    roam.anchor = { x: self.x, y: self.y };
+    roam.since = view.time;
+    return null;
+  }
+  if (distance(self, roam.anchor) > 170) {
+    roam.anchor = { x: self.x, y: self.y };
+    roam.since = view.time;
+    return null;
+  }
+  if (view.time - roam.since < 8) return null;
+  let goal = ROAM[0];
+  let best = -1;
+  for (const spot of ROAM) {
+    const gap = distance(self, spot);
+    if (gap > best) {
+      best = gap;
+      goal = spot;
+    }
+  }
+  roam.goal = goal;
+  roam.until = view.time + 5;
+  roam.anchor = { x: self.x, y: self.y };
+  roam.since = view.time;
+  return goal;
+}
+
 function visibleEnemy(self, tanks, walls, range) {
   let best = null;
   let bestGap = range;
@@ -339,10 +394,19 @@ function openingAlong(self, direction, reach, walls) {
   return best;
 }
 
+function intoRightHall(self, direction, reach) {
+  if (self.x > 1080) return false;
+  const step = Math.min(Math.max(reach, 48), 160);
+  const x = self.x + Math.cos(direction) * step;
+  const y = self.y + Math.sin(direction) * step;
+  if (x > 1060) return true;
+  return x > 1000 && y > 300 && y > self.y + 50;
+}
+
 function dashDirection(self, shot, walls) {
   const angle = Math.atan2(shot.vy, shot.vx);
   const nowMiss = shotLineMiss(self, shot);
-  let best = null;
+  const ranked = [];
   for (const direction of [angle + Math.PI / 2, angle - Math.PI / 2, angle + Math.PI, angle]) {
     const reach = measureReach(self, direction, walls);
     if (reach < 36) continue;
@@ -354,13 +418,19 @@ function dashDirection(self, shot, walls) {
     const missGain = shotLineMiss(dest, shot) - nowMiss;
     const toward = Math.cos(direction) * (shot.x - self.x) + Math.sin(direction) * (shot.y - self.y);
     const exitRoom = openingAlong(self, direction, reach, walls);
+    const funnel = intoRightHall(self, direction, reach);
     const offLine = missGain >= 16 && reach >= 48;
     const longEscape = !offLine && toward < 12 && reach >= 180;
-    if (toward > 24 || (!offLine && !longEscape)) continue;
+    const usable = toward <= 24 && (offLine || longEscape);
     const score = (offLine ? 420 + missGain * 3 : 0) + reach * 1.35 + Math.min(exitRoom, 160) * 0.15;
-    if (!best || score > best.score) best = { direction, score };
+    ranked.push({ direction, reach, toward, funnel, usable, score });
   }
-  if (best) return best.direction;
+  const clear = ranked.filter((option) => option.usable && !option.funnel);
+  if (clear.length) return clear.sort((a, b) => b.score - a.score)[0].direction;
+  const outside = ranked.filter((option) => !option.funnel && option.toward < 36 && option.reach >= 48);
+  if (outside.length) return outside.sort((a, b) => b.reach - a.reach)[0].direction;
+  const usable = ranked.filter((option) => option.usable);
+  if (usable.length) return usable.sort((a, b) => b.score - a.score)[0].direction;
   const lateral = [angle + Math.PI / 2, angle - Math.PI / 2]
     .map((direction) => ({ direction, reach: measureReach(self, direction, walls) }))
     .sort((a, b) => b.reach - a.reach)[0];
@@ -396,7 +466,7 @@ function continuationDirection(self, shot, walls, current) {
     const turnAway = Math.abs(normalizeAngle(direction - current));
     if (turnAway < 0.45 || turnAway > 2.4) continue;
     const reach = measureReach(self, direction, walls);
-    if (reach < 150) continue;
+    if (reach < 150 || intoRightHall(self, direction, reach)) continue;
     const sample = Math.min(reach, 220);
     const dest = {
       x: self.x + Math.cos(direction) * sample,
@@ -498,7 +568,7 @@ export function decideCombat(view, config) {
     return evadeCommand(self, direction, enemy);
   }
 
-  const destination = config.goal ?? enemy;
+  const destination = breakOrbit(view, config) ?? config.goal ?? enemy;
   if (!destination || !config.navigator) {
     return { turn: 0, throttle: 0, aim: self.turret, fire: false };
   }

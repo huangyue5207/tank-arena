@@ -26,6 +26,8 @@ test('no tank fires during the opening instant', () => {
 test('doubao leaves the right hall through the mid gap and avoids both dead ends', () => {
   const game = createGame();
   let leftTheHall = false;
+  let reachedGap = false;
+  let doveBack = false;
   let lowestRight = 0;
   let highestRight = 700;
   for (let step = 0; step < 240; step += 1) {
@@ -33,12 +35,16 @@ test('doubao leaves the right hall through the mid gap and avoids both dead ends
     const doubao = tank(game, 'doubao');
     if (!doubao.alive) continue;
     if (doubao.x < 1060) leftTheHall = true;
+    if (doubao.x < 1080 && doubao.y < 260) reachedGap = true;
+    if (reachedGap && doubao.x > 1000 && doubao.y > 360) doveBack = true;
     if (doubao.x > 1080) {
       lowestRight = Math.max(lowestRight, doubao.y);
       highestRight = Math.min(highestRight, doubao.y);
     }
   }
   assert.equal(leftTheHall, true);
+  assert.equal(reachedGap, true);
+  assert.equal(doveBack, false);
   assert.ok(highestRight > 165, `climbed into the top pocket at y=${highestRight}`);
   assert.ok(lowestRight < 520, `drove into the bottom dead end at y=${lowestRight}`);
 });
