@@ -5,6 +5,7 @@ import { createWorld, stepWorld, TICK_DT } from '../js/physics.js';
 import { getWalls } from '../js/map.js';
 import { createRuntime, stepScripts } from '../js/script-runtime.js';
 import { createScript as createClaude } from '../js/scripts/claude.js';
+import { createScript as createDoubao } from '../js/scripts/doubao.js';
 import { createScript as createGpt } from '../js/scripts/gpt.js';
 
 function tank(game, id) {
@@ -51,6 +52,30 @@ test('deepseek survives the opening of most early games', () => {
     else tick(game, 3);
   }
   assert.ok(survived >= 6, `survived ${survived}/8`);
+});
+
+test('a narrow hall turns a blocked sidestep into a long committed dash', () => {
+  const world = createWorld({
+    tanks: [
+      { id: 'doubao', name: 'doubao', color: '#fb8c00', x: 1140, y: 450, heading: Math.PI / 2, turret: Math.PI / 2 },
+    ],
+    walls: getWalls(),
+  });
+  world.bullets.push({
+    id: 1, x: 980, y: 450, vx: 360, vy: 0, bounces: 0, ownerId: 'gemini', age: 0, alive: true,
+  });
+  const runtime = createRuntime({ doubao: createDoubao });
+  for (let step = 0; step < 10; step += 1) {
+    stepWorld(world, stepScripts(runtime, world), TICK_DT);
+  }
+  const early = world.tanks[0];
+  assert.ok(450 - early.y > 12, `hall dash had not started, y=${early.y.toFixed(1)}`);
+  for (let step = 0; step < 50; step += 1) {
+    stepWorld(world, stepScripts(runtime, world), TICK_DT);
+  }
+  const doubao = world.tanks[0];
+  assert.equal(doubao.alive, true);
+  assert.ok(450 - doubao.y > 120, `hall dash only moved ${(450 - doubao.y).toFixed(1)}px`);
 });
 
 test('a distant head-on bullet draws a long halt-then-strafe', () => {

@@ -18,6 +18,7 @@ export function createScript(agent) {
         throttle: 1,
         turnScale: 0.4,
         allowBank: false,
+        breakLine: !inRoom,
         aimLock,
         agent,
       });
