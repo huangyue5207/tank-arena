@@ -17,10 +17,10 @@ import {
 export const SKILL = Object.freeze({
   cruise: 1,
   turnScale: 0.42,
-  threat: Object.freeze({ horizon: 1.5, width: 56, graze: 23, bounce: true, bounceHorizon: 1.5, maxThreats: 6, react: 0 }),
+  threat: Object.freeze({ horizon: 3.2, width: 58, graze: 24, bounce: true, bounceHorizon: 3.2, maxThreats: 6, react: 0 }),
   bank: Object.freeze({ minQuality: 0.72, minIncidence: 0.5, maxLength: 900 }),
   fire: Object.freeze({ settle: 0.1, limit: 0.3, noise: 0, lead: 0.7 }),
-  steps: Object.freeze([12, 20, 28, 36, 44]),
+  steps: Object.freeze([8, 12, 20, 28, 36, 44]),
 });
 
 const CROSSFIRE = 1.5;

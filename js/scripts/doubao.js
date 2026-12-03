@@ -11,10 +11,10 @@ import {
 export const SKILL = Object.freeze({
   cruise: 0.9,
   turnScale: 0.5,
-  threat: Object.freeze({ horizon: 0.55, sideline: 0.3, width: 40, graze: 19, bounce: false, maxThreats: 1, react: 0.12 }),
+  threat: Object.freeze({ horizon: 3.0, width: 50, graze: 22, bounce: true, bounceHorizon: 3.0, maxThreats: 3, react: 0 }),
   bank: null,
   fire: Object.freeze({ settle: 0.1, limit: 0.6, noise: 0.06, lead: 0 }),
-  steps: Object.freeze([28, 40]),
+  steps: Object.freeze([12, 20, 28, 36, 44]),
 });
 
 const ROUTE = [

@@ -9,10 +9,10 @@ import {
 export const SKILL = Object.freeze({
   cruise: 1,
   turnScale: 0.4,
-  threat: Object.freeze({ horizon: 0.7, sideline: 0.35, width: 44, graze: 20, bounce: false, maxThreats: 2, react: 0.04 }),
+  threat: Object.freeze({ horizon: 3.0, width: 52, graze: 22, bounce: true, bounceHorizon: 3.0, maxThreats: 4, react: 0 }),
   bank: Object.freeze({ minQuality: 0.8, minIncidence: 0.85, maxLength: 240 }),
   fire: Object.freeze({ settle: 0.03, limit: 0.6, noise: 0.04, lead: 0 }),
-  steps: Object.freeze([16, 28, 40]),
+  steps: Object.freeze([12, 20, 28, 36, 44]),
 });
 
 export function createScript(agent, skill = SKILL) {

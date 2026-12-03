@@ -53,8 +53,8 @@ test('shared physics constants stay locked', () => {
   assert.equal(BULLET_SPEED, 180);
   assert.equal(FIRE_COOLDOWN, 0.45);
   assert.equal(BULLET_RADIUS, 2.0);
-  assert.equal(BULLET_MAX_LIFE, 2.5);
-  assert.equal(BULLET_SPEED * BULLET_MAX_LIFE, 450);
+  assert.equal(BULLET_MAX_LIFE, 3.5);
+  assert.equal(BULLET_SPEED * BULLET_MAX_LIFE, 630);
   assert.ok(OPENING_FIRE_DELAY > 0.05 && OPENING_FIRE_DELAY <= 0.15);
 });
 
@@ -77,18 +77,21 @@ test('every tank drives at cruise when its target is out of sight', () => {
   }
 });
 
-test('threat windows shrink down the ladder', () => {
-  const order = LADDER.map(([, , skill]) => skill.threat.horizon);
-  for (let i = 1; i < order.length; i += 1) assert.ok(order[i] <= order[i - 1], order.join(' > '));
-  assert.equal(CLAUDE.threat.bounce, true);
-  assert.equal(GEMINI.threat.bounce, true);
-  assert.equal(GPT.threat.bounce, true);
-  assert.equal(DEEPSEEK.threat.bounce, false, 'deepseek only reacts to bullets that already bounced');
-  assert.equal(DOUBAO.threat.bounce, false);
-  assert.ok(CLAUDE.threat.maxThreats > GEMINI.threat.maxThreats);
-  assert.ok(GEMINI.threat.maxThreats > GPT.threat.maxThreats);
-  assert.equal(DOUBAO.threat.maxThreats, 1);
-  assert.ok(DOUBAO.threat.react > GPT.threat.react, 'doubao is the slowest to interrupt its plan');
+test('every tank predicts ricochets about three seconds out', () => {
+  const horizons = [];
+  for (const [id, , skill] of LADDER) {
+    assert.equal(skill.threat.bounce, true, `${id} must predict bounces`);
+    assert.ok(skill.threat.horizon >= 3 && skill.threat.horizon <= 3.4, `${id} horizon ${skill.threat.horizon}`);
+    assert.ok(skill.threat.bounceHorizon >= 3 && skill.threat.bounceHorizon <= 3.4, `${id} bounce ${skill.threat.bounceHorizon}`);
+    assert.ok(skill.threat.maxThreats >= 3, `${id} only tracks ${skill.threat.maxThreats}`);
+    assert.equal(skill.threat.react, 0, `${id} still waits before dodging`);
+    assert.ok(skill.threat.sideline == null || skill.threat.sideline >= 3, `${id} sideline undercuts the look-ahead`);
+    assert.ok(skill.steps.length >= 4 && skill.steps[0] <= 16, `${id} needs short weave steps`);
+    horizons.push(skill.threat.horizon);
+  }
+  assert.ok(Math.max(...horizons) - Math.min(...horizons) <= 0.4);
+  assert.ok(CLAUDE.threat.horizon >= DOUBAO.threat.horizon);
+  assert.ok(CLAUDE.threat.maxThreats > DOUBAO.threat.maxThreats);
 });
 
 test('bank permission and quality follow the ladder', () => {
@@ -182,7 +185,7 @@ test('gpt keeps the nearest target unless a wall hides it and another tank is op
   assert.ok(Math.abs(plain.aim) < 0.2, 'gpt does not skip a near enemy just to avoid a 2v1');
 });
 
-test('doubao patrol is interrupted by an incoming shot, just later than gpt', () => {
+test('doubao patrol is interrupted by an incoming shot along with gpt', () => {
   const bullet = { x: 185, y: 350, vx: BULLET_SPEED, vy: 0, bounces: 0, ownerId: 'far' };
   const scene = (id, time) => view({
     self: tank(id, 300, 350, { heading: Math.PI / 2, turret: Math.PI / 2 }),
@@ -196,18 +199,8 @@ test('doubao patrol is interrupted by an incoming shot, just later than gpt', ()
   const gptFirst = clampCommand(gpt.update(scene('gpt', 2)));
   const doubaoFirst = clampCommand(doubao.update(scene('doubao', 2)));
   assert.ok(Math.abs(gptFirst.throttle) > 0.8 && Math.abs(gptFirst.turn) < 0.05, 'gpt steps off the line at once');
-  const patrolTurn = doubaoFirst.turn;
-  let reacted = null;
-  for (let tick = 1; tick <= 20; tick += 1) {
-    const time = 2 + tick / 60;
-    const cmd = clampCommand(doubao.update(scene('doubao', time)));
-    if (Math.abs(cmd.turn) < 0.05 && Math.abs(cmd.throttle) > 0.8 && Math.abs(cmd.turn - patrolTurn) > 0.05) {
-      reacted = time - 2;
-      break;
-    }
-  }
-  assert.ok(reacted != null, 'doubao never broke off its patrol');
-  assert.ok(reacted >= 0.1, `doubao reacted after ${reacted?.toFixed(2)}s`);
+  assert.ok(Math.abs(doubaoFirst.throttle) > 0.8 && Math.abs(doubaoFirst.turn) < 0.05, 'doubao leaves the patrol line in the same look-ahead');
+  assert.equal(doubaoFirst.burst, undefined);
 });
 
 test('doubao keeps walking its plan for a beat before fighting a tank in view', () => {
