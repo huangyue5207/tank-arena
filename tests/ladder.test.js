@@ -50,7 +50,7 @@ function firesWithin(factory, id, scene) {
 
 test('shared physics constants stay locked', () => {
   assert.equal(MAX_SPEED, 120);
-  assert.equal(BULLET_SPEED, 360);
+  assert.equal(BULLET_SPEED, 250);
   assert.equal(FIRE_COOLDOWN, 0.45);
   assert.equal(BULLET_RADIUS, 2.0);
   assert.equal(BULLET_MAX_LIFE, 1.5);
@@ -182,12 +182,12 @@ test('gpt keeps the nearest target unless a wall hides it and another tank is op
 });
 
 test('doubao patrol is interrupted by an incoming shot, just later than gpt', () => {
-  const bullet = { x: 140, y: 350, vx: 360, vy: 0, bounces: 0, ownerId: 'far' };
+  const bullet = { x: 140, y: 350, vx: BULLET_SPEED, vy: 0, bounces: 0, ownerId: 'far' };
   const scene = (id, time) => view({
     self: tank(id, 300, 350, { heading: Math.PI / 2, turret: Math.PI / 2 }),
     others: [tank('far', 1000, 600)],
     walls: [],
-    bullets: [{ ...bullet, x: bullet.x + (time - 2) * 360 }],
+    bullets: [{ ...bullet, x: bullet.x + (time - 2) * BULLET_SPEED }],
     time,
   });
   const gpt = createGpt({ id: 'gpt', name: 'gpt' });

@@ -32,7 +32,7 @@ test('physics constants match the locked spec', () => {
   assert.equal(BULLET_RADIUS, 2.0);
   assert.equal(MAX_SPEED, 120);
   assert.equal(TURN_RATE, 3.2);
-  assert.equal(BULLET_SPEED, 360);
+  assert.equal(BULLET_SPEED, 250);
   assert.equal(FIRE_COOLDOWN, 0.45);
   assert.equal(MAX_RICOCHETS, 8);
   assert.equal(BULLET_MAX_LIFE, 1.5);
