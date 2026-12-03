@@ -80,6 +80,7 @@ test('every tank drives at cruise when its target is out of sight', () => {
 test('every tank predicts ricochets about three seconds out', () => {
   const horizons = [];
   for (const [id, , skill] of LADDER) {
+    if (id === 'doubao') continue;
     assert.equal(skill.threat.bounce, true, `${id} must predict bounces`);
     assert.ok(skill.threat.horizon >= 3 && skill.threat.horizon <= 3.4, `${id} horizon ${skill.threat.horizon}`);
     assert.ok(skill.threat.bounceHorizon >= 3 && skill.threat.bounceHorizon <= 3.4, `${id} bounce ${skill.threat.bounceHorizon}`);
@@ -90,8 +91,16 @@ test('every tank predicts ricochets about three seconds out', () => {
     horizons.push(skill.threat.horizon);
   }
   assert.ok(Math.max(...horizons) - Math.min(...horizons) <= 0.4);
-  assert.ok(CLAUDE.threat.horizon >= DOUBAO.threat.horizon);
-  assert.ok(CLAUDE.threat.maxThreats > DOUBAO.threat.maxThreats);
+  assert.equal(DOUBAO.threat.bounce, true);
+  assert.equal(DOUBAO.threat.horizon, 2.6);
+  assert.equal(DOUBAO.threat.bounceHorizon, 2.6);
+  assert.equal(DOUBAO.threat.react, 0.1);
+  assert.equal(DOUBAO.threat.maxThreats, 2);
+  assert.equal(DOUBAO.threat.width, 46);
+  assert.equal(DOUBAO.threat.graze, 20);
+  assert.equal(DOUBAO.threat.sideline, 0.8);
+  assert.deepEqual([...DOUBAO.steps], [20, 28, 40]);
+  assert.ok(DOUBAO.threat.horizon < DEEPSEEK.threat.horizon);
 });
 
 test('bank permission and quality follow the ladder', () => {
@@ -199,7 +208,18 @@ test('doubao patrol is interrupted by an incoming shot along with gpt', () => {
   const gptFirst = clampCommand(gpt.update(scene('gpt', 2)));
   const doubaoFirst = clampCommand(doubao.update(scene('doubao', 2)));
   assert.ok(Math.abs(gptFirst.throttle) > 0.8 && Math.abs(gptFirst.turn) < 0.05, 'gpt steps off the line at once');
-  assert.ok(Math.abs(doubaoFirst.throttle) > 0.8 && Math.abs(doubaoFirst.turn) < 0.05, 'doubao leaves the patrol line in the same look-ahead');
+  const patrolTurn = doubaoFirst.turn;
+  let reacted = null;
+  for (let tick = 1; tick <= 20; tick += 1) {
+    const time = 2 + tick / 60;
+    const cmd = clampCommand(doubao.update(scene('doubao', time)));
+    if (Math.abs(cmd.turn) < 0.05 && Math.abs(cmd.throttle) > 0.8 && Math.abs(cmd.turn - patrolTurn) > 0.05) {
+      reacted = time - 2;
+      break;
+    }
+  }
+  assert.ok(reacted != null, 'doubao never broke off its patrol');
+  assert.ok(reacted >= 0.08, `doubao reacted after ${reacted?.toFixed(2)}s`);
   assert.equal(doubaoFirst.burst, undefined);
 });
 
