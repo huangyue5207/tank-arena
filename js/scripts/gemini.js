@@ -16,6 +16,7 @@ export function createScript(agent) {
         throttle: 0.3,
         turnScale: 0.5,
         allowBank: true,
+        breakLine: false,
         aimLock,
         agent,
       });

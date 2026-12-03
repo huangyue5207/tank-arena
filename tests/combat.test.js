@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createGame, skipToNextGame, tick } from '../js/game.js';
-import { TICK_DT } from '../js/physics.js';
+import { createWorld, stepWorld, TICK_DT } from '../js/physics.js';
+import { getWalls } from '../js/map.js';
+import { createRuntime, stepScripts } from '../js/script-runtime.js';
+import { createScript as createClaude } from '../js/scripts/claude.js';
+import { createScript as createGpt } from '../js/scripts/gpt.js';
 
 function tank(game, id) {
   return game.world.tanks.find((candidate) => candidate.id === id);
@@ -47,6 +51,26 @@ test('deepseek survives the opening of most early games', () => {
     else tick(game, 3);
   }
   assert.ok(survived >= 6, `survived ${survived}/8`);
+});
+
+test('a head-on bullet produces a real halt before the hull keeps sliding', () => {
+  const world = createWorld({
+    tanks: [
+      { id: 'claude', name: 'claude', color: '#43a047', x: 400, y: 350, heading: 0, turret: 0 },
+      { id: 'gpt', name: 'gpt', color: '#e53935', x: 980, y: 200, heading: Math.PI, turret: Math.PI },
+    ],
+    walls: getWalls(),
+  });
+  world.bullets.push({
+    id: 1, x: 250, y: 350, vx: 420, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
+  });
+  const runtime = createRuntime({ claude: createClaude, gpt: createGpt });
+  for (let step = 0; step < 8; step += 1) {
+    stepWorld(world, stepScripts(runtime, world), TICK_DT);
+  }
+  const claude = world.tanks.find((candidate) => candidate.id === 'claude');
+  assert.ok(Math.abs(claude.x - 400) < 5, `still sliding forward to x=${claude.x.toFixed(1)}`);
+  assert.ok(Math.abs(claude.heading) > 0.3, `heading only moved to ${claude.heading.toFixed(2)}`);
 });
 
 test('most opening matches last long enough for routes to matter', () => {

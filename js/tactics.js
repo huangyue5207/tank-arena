@@ -14,12 +14,33 @@ const HIT_RADIUS = 16;
 export function createDodgeMemory() {
   let direction = null;
   let until = 0;
+  let resumeAt = 0;
+  let lockedUntil = 0;
   return {
     hold(now, nextDirection) {
       if (direction != null && now < until) return direction;
       direction = nextDirection;
-      until = now + 0.4;
+      until = now + 0.72;
+      resumeAt = until + 0.85;
+      lockedUntil = now + 0.28;
       return direction;
+    },
+    retarget(now, nextDirection) {
+      if (direction != null && now < lockedUntil) return direction;
+      direction = nextDirection;
+      until = now + 0.55;
+      resumeAt = until + 0.35;
+      lockedUntil = now + 0.28;
+      return direction;
+    },
+    direction() {
+      return direction;
+    },
+    breaking(now) {
+      return direction != null && now < until;
+    },
+    canBreak(now) {
+      return now >= resumeAt;
     },
   };
 }
@@ -129,7 +150,7 @@ function approachTime(self, x, y, vx, vy, horizon) {
   const time = ((self.x - x) * vx + (self.y - y) * vy) / speed2;
   if (time <= 0.02 || time > horizon) return null;
   const miss = Math.hypot(self.x - (x + vx * time), self.y - (y + vy * time));
-  return miss <= 36 ? time : null;
+  return miss <= 52 ? time : null;
 }
 
 export function imminentThreat(self, bullets, walls) {
@@ -141,7 +162,7 @@ export function imminentThreat(self, bullets, walls) {
     const dx = self.x - bullet.x;
     const dy = self.y - bullet.y;
     const gap = Math.hypot(dx, dy);
-    const direct = approachTime(self, bullet.x, bullet.y, bullet.vx, bullet.vy, 0.95);
+    const direct = approachTime(self, bullet.x, bullet.y, bullet.vx, bullet.vy, 1.25);
     let bounced = null;
     const reach = {
       x: bullet.x + bullet.vx * 0.85,
@@ -154,9 +175,10 @@ export function imminentThreat(self, bullets, walls) {
       if (bounced != null) bounced += hit.t * 0.85;
     }
     const closing = dx * bullet.vx + dy * bullet.vy;
-    const beside = gap < 72 && closing > 0;
+    const veryClose = gap < 64;
+    const beside = gap < 100 && closing > 0;
     const time = [direct, bounced].filter((value) => value != null).sort((a, b) => a - b)[0];
-    if (!beside && time == null) continue;
+    if (!veryClose && !beside && time == null) continue;
     const urgency = time ?? gap / speed;
     if (!best || urgency < best.urgency) best = { bullet, urgency };
   }
@@ -185,14 +207,72 @@ function holdBelowCeiling(self, command) {
   return command;
 }
 
+function trackAim(view, config, enemy, walls) {
+  if (!config.aimLock || !enemy) return;
+  const solution = shotSolution(view.self, enemy, walls, config.allowBank === true);
+  config.aimLock.ready(view.time, solution);
+}
+
+function facingEnemy(self, enemy) {
+  const bearing = angleTo(self.x, self.y, enemy.x, enemy.y);
+  return Math.abs(normalizeAngle(bearing - self.heading)) < 0.7;
+}
+
+function campIntruder(self, enemy) {
+  return Boolean(enemy) && distance(self, enemy) < 220;
+}
+
+function visibleEnemy(self, tanks, walls, range) {
+  let best = null;
+  let bestGap = range;
+  for (const enemy of tanks ?? []) {
+    if (!enemy?.alive || enemy.id === self.id) continue;
+    const gap = distance(self, enemy);
+    if (gap >= bestGap || !isSegmentClear(self, enemy, walls)) continue;
+    best = enemy;
+    bestGap = gap;
+  }
+  return best;
+}
+
+function evadeCommand(self, direction, enemy, hazard) {
+  const error = Math.abs(normalizeAngle(direction - self.heading));
+  let throttle = error > 0.55 ? 0 : 1;
+  if (hazard && error > 0.4) {
+    const toward = Math.cos(self.heading) * (hazard.x - self.x) + Math.sin(self.heading) * (hazard.y - self.y);
+    const gap = Math.hypot(hazard.x - self.x, hazard.y - self.y);
+    if (gap < 100 && toward > 36) throttle = 0;
+  }
+  const movement = driveToward(
+    self,
+    {
+      x: self.x + Math.cos(direction) * 96,
+      y: self.y + Math.sin(direction) * 96,
+    },
+    throttle,
+    0.28,
+  );
+  return holdBelowCeiling(self, {
+    ...movement,
+    aim: enemy ? angleTo(self.x, self.y, enemy.x, enemy.y) : self.turret,
+    fire: false,
+  });
+}
+
+function closesOn(self, point, direction) {
+  return Math.cos(direction) * (point.x - self.x) + Math.sin(direction) * (point.y - self.y) > 18;
+}
+
 function dodgeDirection(self, bullet, walls) {
   const angle = Math.atan2(bullet.vy, bullet.vx);
-  const lateral = Math.sin(angle) * (self.x - bullet.x) - Math.cos(angle) * (self.y - bullet.y);
-  const preferred = lateral >= 0 ? angle + Math.PI / 2 : angle - Math.PI / 2;
-  const alternate = preferred === angle + Math.PI / 2 ? angle - Math.PI / 2 : angle + Math.PI / 2;
-  if (sidestepScore(self, preferred, walls) > 0) return preferred;
-  if (sidestepScore(self, alternate, walls) > 0) return alternate;
-  return preferred;
+  const sides = [angle + Math.PI / 2, angle - Math.PI / 2]
+    .map((direction) => ({
+      direction,
+      score: sidestepScore(self, direction, walls),
+      away: -(Math.cos(direction) * (bullet.x - self.x) + Math.sin(direction) * (bullet.y - self.y)),
+    }))
+    .sort((a, b) => (b.away - a.away) || (b.score - a.score));
+  return (sides.find((side) => side.score > 0 && side.away > 0) || sides.find((side) => side.score > 0) || sides[0]).direction;
 }
 
 export function decideCombat(view, config) {
@@ -201,28 +281,23 @@ export function decideCombat(view, config) {
   const enemy = nearestEnemy(view);
   const threat = imminentThreat(self, view.bullets, walls);
   if (threat && config.dodge) {
-    const direction = config.dodge.hold(
-      view.time,
-      dodgeDirection(self, threat.bullet, walls),
-    );
-    const movement = driveToward(
-      self,
-      {
-        x: self.x + Math.cos(direction) * 80,
-        y: self.y + Math.sin(direction) * 80,
-      },
-      1,
-      0.35,
-    );
-    return holdBelowCeiling(self, {
-      ...movement,
-      aim: enemy ? angleTo(self.x, self.y, enemy.x, enemy.y) : self.turret,
-      fire: false,
-    });
+    const fresh = dodgeDirection(self, threat.bullet, walls);
+    const current = config.dodge.breaking(view.time) ? config.dodge.direction() : null;
+    const direction = current && !closesOn(self, threat.bullet, current)
+      ? current
+      : config.dodge.retarget(view.time, fresh);
+    trackAim(view, config, enemy, walls);
+    return evadeCommand(self, direction, enemy, threat.bullet);
+  }
+  if (config.dodge?.breaking(view.time)) {
+    trackAim(view, config, enemy, walls);
+    return evadeCommand(self, config.dodge.direction(), enemy, null);
   }
 
   const living = view.tanks.filter((tank) => tank.id !== self.id && tank.alive).length;
-  if (config.campUntil && view.time < config.campUntil && living > 2) {
+  const camping = config.campUntil && view.time < config.campUntil && living > 2;
+  const intruder = camping && campIntruder(self, enemy);
+  if (camping && !intruder) {
     return {
       turn: turnToward(self.heading, Math.PI / 2, 0.5),
       throttle: 0,
@@ -231,28 +306,42 @@ export function decideCombat(view, config) {
     };
   }
 
-  const destination = config.goal ?? enemy;
-  if (!destination || !config.navigator) {
-    return { turn: 0, throttle: 0, aim: self.turret, fire: false };
+  const watcher = config.cover ? visibleEnemy(self, view.tanks, walls, 420) : null;
+  if (watcher && config.dodge && !intruder) {
+    const incoming = angleTo(watcher.x, watcher.y, self.x, self.y);
+    const direction = config.dodge.hold(view.time, dodgeDirection(
+      self,
+      { x: watcher.x, y: watcher.y, vx: Math.cos(incoming), vy: Math.sin(incoming) },
+      walls,
+    ));
+    trackAim(view, config, watcher, walls);
+    return evadeCommand(self, direction, watcher);
   }
-  let routePoint = config.navigator.next(self, destination, view.map);
-  if (
-    config.dodge
+
+  const linedUp = config.breakLine !== false
+    && config.dodge
+    && config.dodge.canBreak(view.time)
+    && !intruder
     && enemy
-    && distance(self, enemy) < 230
+    && distance(self, enemy) < 270
     && isSegmentClear(self, enemy, walls)
-  ) {
+    && facingEnemy(self, enemy);
+  if (linedUp) {
     const incoming = angleTo(enemy.x, enemy.y, self.x, self.y);
-    const side = config.dodge.hold(view.time, dodgeDirection(
+    const direction = config.dodge.hold(view.time, dodgeDirection(
       self,
       { x: enemy.x, y: enemy.y, vx: Math.cos(incoming), vy: Math.sin(incoming) },
       walls,
     ));
-    routePoint = {
-      x: self.x + Math.cos(side) * 80,
-      y: self.y + Math.sin(side) * 80,
-    };
+    trackAim(view, config, enemy, walls);
+    return evadeCommand(self, direction, enemy);
   }
+
+  const destination = config.goal ?? enemy;
+  if (!destination || !config.navigator) {
+    return { turn: 0, throttle: 0, aim: self.turret, fire: false };
+  }
+  const routePoint = config.navigator.next(self, destination, view.map);
   const route = safeDrivePoint(self, routePoint);
   const gap = distance(self, route);
   const movement = driveToward(

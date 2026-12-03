@@ -144,7 +144,7 @@ test('gpt camps and withholds fire early when safe and many enemies remain', () 
   assert.ok(Math.abs(cmd.throttle) <= 0.15);
 });
 
-test('gpt keeps camping for the opening seconds even when an enemy has a clear view', () => {
+test('gpt keeps camping when only a distant enemy can see the alcove', () => {
   const script = createGpt({ id: 'gpt', name: 'gpt' });
   const self = { id: 'gpt', x: 180, y: 110, heading: Math.PI / 2, turret: 0, cooldown: 0, alive: true };
   const view = baseView({
@@ -152,10 +152,26 @@ test('gpt keeps camping for the opening seconds even when an enemy has a clear v
     self,
     map: { width: 1200, height: 700, walls: WALLS },
   });
-  view.tanks = view.tanks.map((tank) => (tank.id === 'claude' ? { ...tank, x: 180, y: 280 } : tank));
+  view.tanks = view.tanks.map((tank) => (tank.id === 'claude' ? { ...tank, x: 560, y: 250 } : tank));
   const cmd = clampCommand(script.update(view));
   assert.equal(cmd.fire, false);
-  assert.ok(Math.abs(cmd.throttle) <= 0.15, 'a clear view does not end the opening camp');
+  assert.ok(Math.abs(cmd.throttle) <= 0.15, 'a distant tank does not end the opening camp');
+});
+
+test('gpt leaves camp when an enemy closes through the corridor below', () => {
+  const script = createGpt({ id: 'gpt', name: 'gpt' });
+  const self = { id: 'gpt', x: 180, y: 110, heading: Math.PI / 2, turret: Math.PI / 2, cooldown: 0, alive: true };
+  const view = baseView({
+    time: 3,
+    self,
+    map: { width: 1200, height: 700, walls: WALLS },
+  });
+  view.tanks = view.tanks.map((tank) => (
+    tank.id === 'claude' ? { ...tank, x: 180, y: 280, alive: true } : tank
+  ));
+  const cmd = clampCommand(script.update(view));
+  assert.equal(cmd.fire, false);
+  assert.ok(cmd.throttle > 0.4, 'claude in the corridor below pulls gpt out of camp');
 });
 
 test('gpt faces the downward exit while camping and does not keep spinning', () => {
@@ -198,8 +214,9 @@ test('gpt leaves its pocket early when a nearby enemy bullet threatens it', () =
     bullets: [{ x: 260, y: 110, vx: -120, vy: 0, bounces: 0, ownerId: 'deepseek' }],
   });
   const cmd = clampCommand(script.update(view));
-  assert.ok(cmd.throttle > 0.5);
   assert.equal(cmd.fire, false);
+  assert.ok(Math.abs(cmd.throttle) <= 0.05, 'the incoming round stops gpt before it drives on');
+  assert.ok(Math.abs(cmd.turn) > 0.5);
 });
 
 test('gpt hunts after the camp period', () => {
@@ -228,12 +245,16 @@ test('deepseek aims at the nearest living enemy', () => {
   ];
   const cmd = script.update(view);
   assert.ok(Math.abs(cmd.aim) < 0.2);
-  assert.ok(cmd.throttle > 0.5);
+  assert.ok(Math.abs(cmd.throttle) <= 0.05, 'nose-to-nose range halts before another straight charge');
+  assert.ok(Math.abs(cmd.turn) > 0.5);
 });
 
 test('doubao keeps moving through waypoints', () => {
   const script = createDoubao({ id: 'doubao', name: 'doubao' });
-  const view = baseView({ time: 1 });
+  const view = baseView({
+    time: 1,
+    map: { width: 1200, height: 700, walls: WALLS },
+  });
   view.self = { id: 'doubao', name: 'doubao', x: 1140, y: 350, heading: 0, turret: 0, cooldown: 0, alive: true };
   const cmd = script.update(view);
   assert.ok(Math.abs(cmd.throttle) > 0.2);
@@ -318,7 +339,7 @@ test('claude does not fire a clear shot during the opening instant', () => {
   assert.equal(script.update(view).fire, true);
 });
 
-test('claude sidesteps a bullet on its flank instead of firing', () => {
+test('claude halts and turns off a head-on bullet instead of driving into it', () => {
   const script = createClaude({ id: 'claude', name: 'claude' });
   const self = { id: 'claude', x: 300, y: 350, heading: 0, turret: 0, cooldown: 0, alive: true };
   const view = baseView({
@@ -330,8 +351,57 @@ test('claude sidesteps a bullet on its flank instead of firing', () => {
   });
   const cmd = clampCommand(script.update(view));
   assert.equal(cmd.fire, false);
-  assert.ok(cmd.throttle > 0.6);
-  assert.ok(Math.abs(cmd.turn) > 0.6, 'a head-on bullet requires a visible sideways turn');
+  assert.ok(Math.abs(cmd.throttle) <= 0.05, 'a head-on bullet must halt before the hull can slide');
+  assert.ok(Math.abs(cmd.turn) > 0.6, 'the halt is paired with a sideways turn');
+});
+
+test('gpt leaves camp when an enemy steps into the alcove', () => {
+  const script = createGpt({ id: 'gpt', name: 'gpt' });
+  const self = { id: 'gpt', x: 180, y: 110, heading: Math.PI / 2, turret: Math.PI / 2, cooldown: 0, alive: true };
+  const view = baseView({
+    time: 3,
+    self,
+    map: { width: 1200, height: 700, walls: WALLS },
+  });
+  view.tanks = view.tanks.map((tank) => (
+    tank.id === 'claude' ? { ...tank, x: 190, y: 150, alive: true } : tank
+  ));
+  const cmd = clampCommand(script.update(view));
+  assert.equal(cmd.fire, false);
+  assert.ok(cmd.throttle > 0.4, 'an intruder ends the camp and gpt drives out');
+});
+
+test('deepseek peels into the next column after leaving the spawn room', () => {
+  const script = createDeepseek({ id: 'deepseek', name: 'deepseek' });
+  const self = { id: 'deepseek', x: 300, y: 580, heading: -Math.PI / 2, turret: -Math.PI / 2, cooldown: 0, alive: true };
+  const view = baseView({
+    time: 2,
+    self,
+    map: { width: 1200, height: 700, walls: WALLS },
+    tanks: [self, { id: 'claude', x: 300, y: 350, heading: Math.PI / 2, turret: Math.PI / 2, alive: true }],
+  });
+  const cmd = clampCommand(script.update(view));
+  assert.equal(cmd.fire, false);
+  assert.ok(Math.abs(cmd.turn) > 0.4, 'does not hold a straight charge up the corridor at claude');
+});
+
+test('doubao breaks the line instead of driving straight at gemini', () => {
+  const script = createDoubao({ id: 'doubao', name: 'doubao' });
+  const self = { id: 'doubao', x: 900, y: 500, heading: -Math.PI / 2, turret: -Math.PI / 2, cooldown: 0, alive: true };
+  const view = baseView({
+    time: 2,
+    self,
+    map: { width: 1200, height: 700, walls: WALLS },
+    tanks: [
+      self,
+      { id: 'gemini', x: 900, y: 350, heading: Math.PI / 2, turret: Math.PI / 2, alive: true },
+      { id: 'gpt', x: 180, y: 110, heading: 0, turret: 0, alive: true },
+    ],
+  });
+  const cmd = clampCommand(script.update(view));
+  assert.equal(cmd.fire, false);
+  assert.ok(Math.abs(cmd.throttle) <= 0.05, 'doubao halts off gemini\'s lane before shooting');
+  assert.ok(Math.abs(cmd.turn) > 0.5);
 });
 
 test('deepseek does not fire into the spawn corner and turns toward the exit', () => {

@@ -4,8 +4,8 @@ import { createAimLock, createDodgeMemory, decideCombat } from '../tactics.js';
 const PATROL = [
   { x: 1140, y: 470 },
   { x: 1020, y: 590 },
-  { x: 900, y: 470 },
-  { x: 780, y: 350 },
+  { x: 720, y: 590 },
+  { x: 660, y: 470 },
   { x: 660, y: 230 },
   { x: 540, y: 350 },
   { x: 780, y: 470 },
@@ -30,6 +30,7 @@ export function createScript(agent) {
         throttle: 0.9,
         turnScale: 0.5,
         allowBank: false,
+        cover: true,
         aimLock,
         agent,
       });

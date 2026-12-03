@@ -9,11 +9,12 @@ export function createScript(agent) {
   const aimLock = createAimLock();
   return {
     update(view) {
-      const trapped = view.self.x < 220 && view.self.y > 430;
+      const inRoom = view.self.x < 220 && view.self.y > 430;
+      const alongBottom = !inRoom && view.self.y > 520 && view.self.x < 520;
       return decideCombat(view, {
         navigator,
         dodge,
-        goal: trapped ? EXIT : null,
+        goal: inRoom ? EXIT : (alongBottom ? { x: 420, y: 470 } : null),
         throttle: 1,
         turnScale: 0.4,
         allowBank: false,
