@@ -41,13 +41,16 @@ export function createWorld({ tanks, walls }) {
 export function applyTankCommand(tank, command, dt) {
   const turn = clamp(Number(command?.turn) || 0, -1, 1);
   const throttle = clamp(Number(command?.throttle) || 0, -1, 1);
+  const snap = Number(command?.snap);
+  const burstSnap = command?.burst === true && Number.isFinite(snap);
+  if (burstSnap) tank.heading = snap;
   const movementHeading = tank.heading;
-  tank.heading += turn * TURN_RATE * dt;
+  if (!burstSnap) tank.heading += turn * TURN_RATE * dt;
   if (command && command.aim !== undefined && Number.isFinite(Number(command.aim))) {
     tank.turret = Number(command.aim);
   }
-  const burst = command?.burst === true ? 2.5 : 1;
-  const speed = throttle * MAX_SPEED * burst;
+  const cruise = command?.burst === true ? MAX_SPEED * 2.5 : MAX_SPEED;
+  const speed = throttle * cruise;
   tank.speed = Math.abs(speed);
   tank.x += Math.cos(movementHeading) * speed * dt;
   tank.y += Math.sin(movementHeading) * speed * dt;

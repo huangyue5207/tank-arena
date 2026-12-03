@@ -14,6 +14,8 @@ export function clampCommand(command) {
     fire: command.fire === true,
   };
   if (command.burst === true) result.burst = true;
+  const snap = Number(command.snap);
+  if (Number.isFinite(snap)) result.snap = snap;
   const aim = Number(command.aim);
   if (command.aim !== undefined && Number.isFinite(aim)) result.aim = aim;
   return result;

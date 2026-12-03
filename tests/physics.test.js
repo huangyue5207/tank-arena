@@ -87,6 +87,22 @@ test('a dodge burst moves much faster than cruise without changing MAX_SPEED', (
   assert.ok(tank.x > 300, `burst only reached x=${tank.x}`);
 });
 
+test('stepWorld keeps a dodge burst near 350 px/s instead of clamping to MAX_SPEED', () => {
+  const world = createWorld({
+    tanks: [{ id: 'gpt', name: 'gpt', color: '#e53935', x: 200, y: 300, heading: Math.PI / 2, turret: 0 }],
+    walls: [],
+  });
+  for (let step = 0; step < 60; step += 1) {
+    stepWorld(world, {
+      gpt: { turn: 0, throttle: 1, fire: false, burst: true, snap: 0 },
+    }, TICK_DT);
+  }
+  const moved = world.tanks[0].x - 200;
+  assert.equal(MAX_SPEED, 140);
+  assert.ok(Math.abs(moved - 350) < 1, `integrator moved ${moved}px in 1s`);
+  assert.ok(Math.abs(world.tanks[0].y - 300) < 1);
+});
+
 test('heading PI/2 moves +y (clockwise, y-down)', () => {
   const tank = {
     id: 'gpt', name: 'gpt', color: '#e53935',

@@ -215,8 +215,9 @@ test('gpt leaves its pocket early when a nearby enemy bullet threatens it', () =
   });
   const cmd = clampCommand(script.update(view));
   assert.equal(cmd.fire, false);
-  assert.ok(Math.abs(cmd.throttle) <= 0.05, 'the incoming round stops gpt before it drives on');
-  assert.ok(Math.abs(cmd.turn) > 0.5);
+  assert.equal(cmd.burst, true);
+  assert.ok(cmd.throttle > 0.9, 'the dodge snaps into a full burst');
+  assert.ok(Math.cos(cmd.snap) < 0.5, 'the burst does not run toward the incoming bullet');
 });
 
 test('gpt hunts after the camp period', () => {
@@ -351,8 +352,9 @@ test('claude halts and turns off a head-on bullet instead of driving into it', (
   });
   const cmd = clampCommand(script.update(view));
   assert.equal(cmd.fire, false);
-  assert.ok(Math.abs(cmd.throttle) <= 0.05, 'a head-on bullet must halt before the hull can slide');
-  assert.ok(Math.abs(cmd.turn) > 0.6, 'the halt is paired with a sideways turn');
+  assert.equal(cmd.burst, true);
+  assert.ok(cmd.throttle > 0.9, 'a head-on bullet starts the burst immediately');
+  assert.ok(Math.abs(Math.cos(cmd.snap)) < 0.45, 'the burst leaves the shot line instead of driving along it');
 });
 
 test('gpt leaves camp when an enemy steps into the alcove', () => {

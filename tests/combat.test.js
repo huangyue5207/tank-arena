@@ -99,13 +99,45 @@ test('a distant head-on bullet draws a long halt-then-strafe', () => {
   }
   const early = world.tanks[0];
   assert.ok(Math.abs(early.x - 900) < 8, `opened by sliding along the shot to x=${early.x.toFixed(1)}`);
-  for (let step = 0; step < 84; step += 1) {
+  let peak = early.speed;
+  let furthest = Math.abs(early.y - 350);
+  for (let step = 0; step < 60; step += 1) {
     stepWorld(world, stepScripts(runtime, world), TICK_DT);
+    peak = Math.max(peak, world.tanks[0].speed);
+    furthest = Math.max(furthest, Math.abs(world.tanks[0].y - 350));
   }
   const claude = world.tanks[0];
-  const lateral = Math.abs(claude.y - 350);
   assert.equal(claude.alive, true);
-  assert.ok(lateral > 140, `showcase sidestep only reached ${lateral.toFixed(1)}px`);
+  assert.ok(peak > 300, `burst peaked at ${peak.toFixed(0)} px/s`);
+  assert.ok(furthest > 180, `dash only left the line by ${furthest.toFixed(0)}px`);
+  assert.ok(Math.abs(claude.y - 350) > furthest - 40, 'the dash reversed back down the same lane');
+});
+
+test('a long corridor holds the dodge burst near 350 px/s for over a second', () => {
+  const world = createWorld({
+    tanks: [
+      { id: 'claude', name: 'claude', color: '#43a047', x: 220, y: 110, heading: Math.PI / 2, turret: Math.PI / 2 },
+    ],
+    walls: getWalls(),
+  });
+  world.bullets.push({
+    id: 1, x: 220, y: 360, vx: 0, vy: -420, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
+  });
+  const runtime = createRuntime({ claude: createClaude });
+  let peak = 0;
+  let fastTicks = 0;
+  for (let step = 0; step < 70; step += 1) {
+    stepWorld(world, stepScripts(runtime, world), TICK_DT);
+    const speed = world.tanks[0].speed;
+    peak = Math.max(peak, speed);
+    if (speed > 300) fastTicks += 1;
+  }
+  const claude = world.tanks[0];
+  const moved = Math.hypot(claude.x - 220, claude.y - 110);
+  assert.equal(claude.alive, true);
+  assert.ok(peak > 320, `burst peaked at ${peak.toFixed(0)} px/s`);
+  assert.ok(fastTicks > 50, `only ${fastTicks} ticks were above 300 px/s`);
+  assert.ok(moved > 300, `1.1s of dash only covered ${moved.toFixed(0)}px`);
 });
 
 test('a head-on bullet produces a real halt before the hull keeps sliding', () => {
