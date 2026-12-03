@@ -80,20 +80,40 @@ test('mulberry32 is deterministic', () => {
   assert.equal(a(), b());
 });
 
-test('assignSpawns keeps named rooms and jitter stays in bounds', () => {
-  const a = assignSpawns(1);
-  const b = assignSpawns(1);
-  assert.deepEqual(a, b);
-  for (const def of TANK_DEFS) {
-    const p = a[def.id];
-    assert.ok(p.x >= 0 && p.x <= WORLD_WIDTH);
-    assert.ok(p.y >= 0 && p.y <= WORLD_HEIGHT);
-    assert.ok(minDistToWalls(p.x, p.y, WALLS) >= TANK_RADIUS + 2);
-    const home = SPAWN_SLOTS[def.id];
-    assert.ok(Math.hypot(p.x - home.x, p.y - home.y) <= 12 + 1e-6);
+function spawnKey(spawns) {
+  return TANK_DEFS.map((def) => {
+    const point = spawns[def.id];
+    return `${def.id}:${Math.round(point.x)},${Math.round(point.y)}`;
+  }).join('|');
+}
+
+function assertSpread(spawns) {
+  const points = TANK_DEFS.map((def) => spawns[def.id]);
+  for (const point of points) {
+    assert.ok(minDistToWalls(point.x, point.y, WALLS) >= TANK_RADIUS + 6);
+    assert.ok(Number.isFinite(point.heading));
   }
-  const other = assignSpawns(2);
-  assert.equal(typeof other.gpt.x, 'number');
+  for (let i = 0; i < points.length; i += 1) {
+    for (let j = i + 1; j < points.length; j += 1) {
+      const gap = Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y);
+      assert.ok(gap >= 84, `tanks overlapped at ${gap.toFixed(0)}px`);
+    }
+  }
+}
+
+test('assignSpawns scatters a fresh layout for every seed', () => {
+  const first = assignSpawns(1);
+  const again = assignSpawns(1);
+  const second = assignSpawns(2);
+  assert.deepEqual(first, again);
+  assert.notEqual(spawnKey(first), spawnKey(second));
+  assertSpread(first);
+  assertSpread(second);
+  const homes = Object.values(SPAWN_SLOTS);
+  const parkedOnClassic = TANK_DEFS.filter((def) => (
+    homes.some((home) => Math.hypot(first[def.id].x - home.x, first[def.id].y - home.y) <= 12)
+  ));
+  assert.ok(parkedOnClassic.length < 5, 'a match still reused every classic pocket');
 });
 
 test('jitterSpawn falls back to the original slot when the room is tight', () => {

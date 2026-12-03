@@ -49,7 +49,7 @@ export function createGame() {
 }
 
 export function startMatch(game) {
-  const spawns = assignSpawns(game.series.gameIndex);
+  const spawns = assignSpawns();
   const tanks = TANK_DEFS.map((def) => ({
     ...def,
     x: spawns[def.id].x,

@@ -13,6 +13,23 @@ import {
   getSnapshot,
 } from '../js/game.js';
 
+function places(game) {
+  return getSnapshot(game).world.tanks.map((tank) => `${tank.id}:${Math.round(tank.x)},${Math.round(tank.y)}`).join('|');
+}
+
+test('each new match, skip, and series restart rolls a different spawn set', () => {
+  const first = createGame();
+  const second = createGame();
+  assert.notEqual(places(first), places(second));
+  const beforeSkip = places(first);
+  skipToNextGame(first);
+  assert.notEqual(places(first), beforeSkip);
+  const beforeSeries = places(first);
+  startSeries(first);
+  assert.notEqual(places(first), beforeSeries);
+  assert.equal(getSnapshot(first).series.gameIndex, 1);
+});
+
 test('createGame starts a fresh series at game 1, unpaused, 1x', () => {
   const game = createGame();
   const snap = getSnapshot(game);

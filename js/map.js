@@ -90,11 +90,75 @@ export function jitterSpawn(slot, walls, rng) {
   return { x: slot.x, y: slot.y, heading: slot.heading };
 }
 
-export function assignSpawns(gameIndex) {
-  const rng = mulberry32(gameIndex * 997);
-  const result = {};
-  for (const def of TANK_DEFS) {
-    result[def.id] = jitterSpawn(SPAWN_SLOTS[def.id], WALLS, rng);
+const SPAWN_MARGIN = TANK_RADIUS + 8;
+const MIN_SPAWN_GAP = 84;
+
+const FREE_POINTS = [];
+for (let x = 48; x <= 1152; x += 48) {
+  for (let y = 86; y <= 614; y += 48) {
+    if (clearance(x, y, WALLS) >= SPAWN_MARGIN) FREE_POINTS.push({ x, y });
   }
+}
+
+let spawnNonce = 1;
+
+function spawnRng(seed) {
+  if (typeof seed === 'function') return seed;
+  if (seed === undefined) {
+    spawnNonce = (spawnNonce + 0x9e3779b9) >>> 0;
+    const mixed = (Math.floor(Math.random() * 0x100000000) ^ spawnNonce ^ (Date.now() >>> 0)) >>> 0;
+    return mulberry32(mixed || 1);
+  }
+  return mulberry32(Number(seed) >>> 0);
+}
+
+function hypot(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function pickSpread(rng) {
+  let best = null;
+  let bestGap = -1;
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    const chosen = [FREE_POINTS[Math.floor(rng() * FREE_POINTS.length)]];
+    while (chosen.length < TANK_DEFS.length) {
+      let pick = null;
+      let pickGap = -1;
+      let pickScore = -1;
+      for (const point of FREE_POINTS) {
+        const gap = Math.min(...chosen.map((other) => hypot(point, other)));
+        const score = gap + rng();
+        if (score > pickScore) {
+          pickScore = score;
+          pickGap = gap;
+          pick = point;
+        }
+      }
+      if (!pick || pickGap < MIN_SPAWN_GAP) break;
+      chosen.push(pick);
+    }
+    if (chosen.length < TANK_DEFS.length) continue;
+    const gap = Math.min(...chosen.flatMap((point, index) => (
+      chosen.slice(index + 1).map((other) => hypot(point, other))
+    )));
+    if (gap > bestGap) {
+      bestGap = gap;
+      best = chosen;
+    }
+  }
+  return best;
+}
+
+export function assignSpawns(seed) {
+  const rng = spawnRng(seed);
+  const chosen = pickSpread(rng) ?? FREE_POINTS.slice(0, TANK_DEFS.length);
+  const result = {};
+  TANK_DEFS.forEach((def, index) => {
+    result[def.id] = {
+      x: chosen[index].x,
+      y: chosen[index].y,
+      heading: rng() * Math.PI * 2,
+    };
+  });
   return result;
 }

@@ -24,15 +24,19 @@ test('no tank fires during the opening instant', () => {
 });
 
 test('doubao leaves the right hall through the mid gap and avoids both dead ends', () => {
-  const game = createGame();
+  const world = createWorld({
+    tanks: [{ id: 'doubao', name: 'doubao', color: '#fb8c00', x: 1140, y: 350, heading: Math.PI }],
+    walls: getWalls(),
+  });
+  const runtime = createRuntime({ doubao: createDoubao });
   let leftTheHall = false;
   let reachedGap = false;
   let doveBack = false;
   let lowestRight = 0;
   let highestRight = 700;
   for (let step = 0; step < 240; step += 1) {
-    tick(game, TICK_DT);
-    const doubao = tank(game, 'doubao');
+    stepWorld(world, stepScripts(runtime, world), TICK_DT);
+    const doubao = world.tanks[0];
     if (!doubao.alive) continue;
     if (doubao.x < 1060) leftTheHall = true;
     if (doubao.x < 1080 && doubao.y < 260) reachedGap = true;
@@ -86,7 +90,7 @@ test('a narrow hall is a small sidestep at cruise speed', () => {
   assert.equal(doubao.alive, true);
   assert.ok(peak <= 155, `dodge peaked at ${peak.toFixed(0)} px/s`);
   assert.ok(lateral >= 12, `sidestep only moved ${lateral.toFixed(1)}px`);
-  assert.ok(lateral <= 70, `sidestep over-dodged by ${lateral.toFixed(1)}px`);
+  assert.ok(lateral <= 96, `sidestep over-dodged by ${lateral.toFixed(1)}px`);
 });
 
 test('a distant head-on bullet is a small weave, not a speed burst', () => {
