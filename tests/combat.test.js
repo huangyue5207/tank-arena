@@ -97,7 +97,7 @@ test('a distant head-on bullet is a small weave, not a speed burst', () => {
     walls: getWalls(),
   });
   world.bullets.push({
-    id: 1, x: 500, y: 350, vx: BULLET_SPEED, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
+    id: 1, x: 612, y: 350, vx: BULLET_SPEED, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
   });
   const runtime = createRuntime({ claude: createClaude });
   let peak = 0;

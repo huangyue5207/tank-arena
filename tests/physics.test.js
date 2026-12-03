@@ -40,7 +40,7 @@ test('physics constants match the locked spec', () => {
   assert.equal(BULLET_RADIUS, 2.0);
   assert.equal(MAX_SPEED, 120);
   assert.equal(TURN_RATE, 3.2);
-  assert.equal(BULLET_SPEED, 250);
+  assert.equal(BULLET_SPEED, 180);
   assert.equal(FIRE_COOLDOWN, 0.45);
   assert.equal(MAX_RICOCHETS, 8);
   assert.equal(BULLET_MAX_LIFE, 1.5);
@@ -339,7 +339,7 @@ test('a bullet kills an enemy in one hit and is consumed', () => {
     walls: [],
   });
   world.bullets.push({
-    id: 1, x: 60, y: 0, vx: BULLET_SPEED, vy: 0,
+    id: 1, x: 66, y: 0, vx: BULLET_SPEED, vy: 0,
     bounces: 0, ownerId: 'gpt', age: 0, alive: true,
   });
   const events = stepBullets(world, TICK_DT);
@@ -380,7 +380,7 @@ test('speed controls change live movement and new bullets, then reject unsafe va
     setMaxSpeed(DEFAULT_MAX_SPEED);
     setBulletSpeed(DEFAULT_BULLET_SPEED);
     assert.equal(MAX_SPEED, 120);
-    assert.equal(BULLET_SPEED, 250);
+    assert.equal(BULLET_SPEED, 180);
   }
 });
 
