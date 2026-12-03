@@ -311,7 +311,7 @@ test('deepseek presses through the maze while keeping a separate turret aim', ()
   assert.notEqual(Math.sign(cmd.turn), Math.sign(cmd.aim), 'drive route and turret aim need not share a heading');
 });
 
-test('doubao first patrols down the right hall instead of into the top dead-end', () => {
+test('doubao first turns up toward the mid-hall exit instead of the bottom dead end', () => {
   const script = createDoubao({ id: 'doubao', name: 'doubao' });
   const self = { id: 'doubao', name: 'doubao', x: 1140, y: 350, heading: 0, turret: 0, cooldown: 0, alive: true };
   const view = baseView({
@@ -322,7 +322,7 @@ test('doubao first patrols down the right hall instead of into the top dead-end'
   const cmd = clampCommand(script.update(view));
   assert.equal(cmd.fire, false);
   assert.ok(cmd.throttle > 0.5);
-  assert.ok(cmd.turn > 0.8, 'the first open exit is downward');
+  assert.ok(cmd.turn < -0.4, 'the mid-hall gap is upward, not down the dead end');
 });
 
 test('claude does not fire a clear shot during the opening instant', () => {

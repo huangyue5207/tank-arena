@@ -76,6 +76,17 @@ test('throttle 1 at heading 0 moves +x at MAX_SPEED', () => {
   assert.ok(Math.abs(tank.speed - 140) < 1e-6);
 });
 
+test('a dodge burst moves much faster than cruise without changing MAX_SPEED', () => {
+  const tank = {
+    id: 'gpt', name: 'gpt', color: '#e53935',
+    x: 0, y: 0, heading: 0, turret: 0,
+    cooldown: 0, alive: true, kills: 0, speed: 0,
+  };
+  applyTankCommand(tank, { turn: 0, throttle: 1, fire: false, burst: true }, 1);
+  assert.equal(MAX_SPEED, 140);
+  assert.ok(tank.x > 300, `burst only reached x=${tank.x}`);
+});
+
 test('heading PI/2 moves +y (clockwise, y-down)', () => {
   const tank = {
     id: 'gpt', name: 'gpt', color: '#e53935',

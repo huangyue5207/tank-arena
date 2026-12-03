@@ -46,7 +46,8 @@ export function applyTankCommand(tank, command, dt) {
   if (command && command.aim !== undefined && Number.isFinite(Number(command.aim))) {
     tank.turret = Number(command.aim);
   }
-  const speed = throttle * MAX_SPEED;
+  const burst = command?.burst === true ? 2.5 : 1;
+  const speed = throttle * MAX_SPEED * burst;
   tank.speed = Math.abs(speed);
   tank.x += Math.cos(movementHeading) * speed * dt;
   tank.y += Math.sin(movementHeading) * speed * dt;

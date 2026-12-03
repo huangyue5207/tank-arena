@@ -23,19 +23,24 @@ test('no tank fires during the opening instant', () => {
   assert.deepEqual(fires, []);
 });
 
-test('doubao exits downward and stays out of the top-right pocket', () => {
+test('doubao leaves the right hall through the mid gap and avoids both dead ends', () => {
   const game = createGame();
-  const startY = tank(game, 'doubao').y;
-  let movedDown = false;
+  let leftTheHall = false;
+  let lowestRight = 0;
   let highestRight = 700;
   for (let step = 0; step < 240; step += 1) {
     tick(game, TICK_DT);
     const doubao = tank(game, 'doubao');
-    if (doubao.y > startY + 30) movedDown = true;
-    if (doubao.x > 980) highestRight = Math.min(highestRight, doubao.y);
+    if (!doubao.alive) continue;
+    if (doubao.x < 1060) leftTheHall = true;
+    if (doubao.x > 1080) {
+      lowestRight = Math.max(lowestRight, doubao.y);
+      highestRight = Math.min(highestRight, doubao.y);
+    }
   }
-  assert.equal(movedDown, true);
-  assert.ok(highestRight > 220, `right-side height reached ${highestRight}`);
+  assert.equal(leftTheHall, true);
+  assert.ok(highestRight > 165, `climbed into the top pocket at y=${highestRight}`);
+  assert.ok(lowestRight < 520, `drove into the bottom dead end at y=${lowestRight}`);
 });
 
 test('deepseek survives the opening of most early games', () => {
