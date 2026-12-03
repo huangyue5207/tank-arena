@@ -374,7 +374,8 @@ test('speed controls change live movement and new bullets, then reject unsafe va
     assert.equal(setBulletSpeed(-5), BULLET_SPEED_MIN);
     assert.equal(setBulletSpeed(1e9), BULLET_SPEED_MAX);
     assert.equal(setMaxSpeed(Number.NaN), MAX_SPEED_MAX);
-    assert.equal(setMaxSpeed(123), 120);
+    assert.equal(setMaxSpeed(123), 123);
+    assert.equal(setBulletSpeed(250.4), 250);
   } finally {
     setMaxSpeed(DEFAULT_MAX_SPEED);
     setBulletSpeed(DEFAULT_BULLET_SPEED);
