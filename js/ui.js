@@ -23,6 +23,19 @@ export function formatKillBadge(kills) {
   return `K${kills}`;
 }
 
+export function buildLabel(src) {
+  const match = /[?&]v=(\d+)/.exec(src ?? '');
+  return match ? `v${match[1]}` : '';
+}
+
+function showBuild(root) {
+  const el = root.querySelector('#build');
+  if (!el || typeof document === 'undefined') return;
+  const src = document.querySelector('script[type="module"]')?.getAttribute('src') ?? '';
+  const label = buildLabel(src);
+  if (label) el.textContent = label;
+}
+
 function bindSpeedTune(box, { get, set, min, max, step }) {
   const value = box.querySelector('.tune-value');
   const down = box.querySelector('[data-dir="-1"]');
@@ -50,6 +63,7 @@ function flashLabel(amount) {
 }
 
 export function mountUI(root, game) {
+  showBuild(root);
   const meta = root.querySelector('#match-meta');
   const timer = root.querySelector('#timer');
   const scoreRows = root.querySelector('#score-rows');

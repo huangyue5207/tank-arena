@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { formatHeader, formatKillBadge } from '../js/ui.js';
+import { buildLabel, formatHeader, formatKillBadge } from '../js/ui.js';
 import { formatTimer } from '../js/stats.js';
 import { formatPoints } from '../js/scoring.js';
 import { renderWorld } from '../js/render.js';
@@ -125,18 +125,24 @@ test('the page exposes live speed controls and versions every module', () => {
   assert.match(html, /坦克速度/);
   assert.match(html, /子弹速度/);
   assert.match(html, /立刻生效/);
-  assert.match(html, /js\/main\.js\?v=27/);
-  assert.match(html, /css\/arena\.css\?v=27/);
+  const labeled = html.match(/id="build">v(\d+)</);
+  assert.ok(labeled, 'the header shows a build number');
+  const version = labeled[1];
+  assert.match(html, new RegExp(`js/main\\.js\\?v=${version}`));
+  assert.match(html, new RegExp(`css/arena\\.css\\?v=${version}`));
   const map = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
   assert.ok(map, 'an import map versions module URLs');
   const imports = JSON.parse(map[1]).imports;
   for (const file of fs.readdirSync(new URL('../js', import.meta.url))) {
     if (!file.endsWith('.js')) continue;
-    assert.equal(imports[`./js/${file}`], `./js/${file}?v=27`);
+    assert.equal(imports[`./js/${file}`], `./js/${file}?v=${version}`);
   }
   for (const file of fs.readdirSync(new URL('../js/scripts', import.meta.url))) {
-    assert.equal(imports[`./js/scripts/${file}`], `./js/scripts/${file}?v=27`);
+    assert.equal(imports[`./js/scripts/${file}`], `./js/scripts/${file}?v=${version}`);
   }
+  assert.equal(buildLabel(`js/main.js?v=${version}`), `v${version}`);
+  assert.equal(buildLabel('https://huangyue5207.github.io/tank-arena/js/main.js?v=28'), 'v28');
+  assert.match(ui, /#build/);
   assert.match(ui, /setMaxSpeed/);
   assert.match(ui, /setBulletSpeed/);
   assert.match(ui, /#tune-tank/);

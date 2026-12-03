@@ -25,6 +25,14 @@ html, body {
   letter-spacing: 0.5px;
   justify-self: start;
 }
+#build {
+  margin-left: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #888;
+  vertical-align: 3px;
+}
 #match-meta {
   justify-self: center;
   font-size: 16px;
