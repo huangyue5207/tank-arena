@@ -54,6 +54,15 @@ function segmentsIntersect(a, b, c, d) {
   return false;
 }
 
+function segmentIntersection(a, b, c, d) {
+  const denominator = (a.x - b.x) * (c.y - d.y) - (a.y - b.y) * (c.x - d.x);
+  if (Math.abs(denominator) < EPSILON) return null;
+  const t = ((a.x - c.x) * (c.y - d.y) - (a.y - c.y) * (c.x - d.x)) / denominator;
+  const u = ((a.x - c.x) * (a.y - b.y) - (a.y - c.y) * (a.x - b.x)) / denominator;
+  if (t < -EPSILON || t > 1 + EPSILON || u < -EPSILON || u > 1 + EPSILON) return null;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, t };
+}
+
 export function isSegmentClear(start, end, walls) {
   return !(walls ?? []).some((wall) => segmentsIntersect(
     start,
@@ -61,6 +70,21 @@ export function isSegmentClear(start, end, walls) {
     { x: wall.x1, y: wall.y1 },
     { x: wall.x2, y: wall.y2 },
   ));
+}
+
+export function closestWallHit(start, end, walls) {
+  let best = null;
+  for (const wall of walls ?? []) {
+    const hit = segmentIntersection(
+      start,
+      end,
+      { x: wall.x1, y: wall.y1 },
+      { x: wall.x2, y: wall.y2 },
+    );
+    if (!hit) continue;
+    if (!best || hit.t < best.t) best = { ...hit, wall };
+  }
+  return best;
 }
 
 function neighbors(cell) {
@@ -77,35 +101,68 @@ function neighbors(cell) {
   ));
 }
 
+function parseKey(key) {
+  const [col, row] = key.split(',').map(Number);
+  return { col, row };
+}
+
+function stepCost(cell) {
+  return cell.row === 0 ? 5 : 1;
+}
+
 export function findPath(start, goal, map) {
   const startCell = cellForPoint(start.x, start.y);
   const goalCell = cellForPoint(goal.x, goal.y);
   const walls = map?.walls ?? [];
   const startKey = cellKey(startCell);
   const goalKey = cellKey(goalCell);
-  const queue = [startCell];
+  const cost = new Map([[startKey, 0]]);
   const previous = new Map([[startKey, null]]);
+  const settled = new Set();
 
-  while (queue.length > 0) {
-    const current = queue.shift();
-    const currentKey = cellKey(current);
+  while (settled.size < COLS * ROWS) {
+    let currentKey = null;
+    let best = Infinity;
+    for (const [key, value] of cost) {
+      if (settled.has(key)) continue;
+      if (value < best) {
+        best = value;
+        currentKey = key;
+      }
+    }
+    if (currentKey == null) break;
+    settled.add(currentKey);
     if (currentKey === goalKey) break;
+    const current = parseKey(currentKey);
     for (const next of neighbors(current)) {
-      const nextKey = cellKey(next);
-      if (previous.has(nextKey)) continue;
       if (!isSegmentClear(cellCenter(current), cellCenter(next), walls)) continue;
-      previous.set(nextKey, current);
-      queue.push(next);
+      const nextKey = cellKey(next);
+      const nextCost = best + stepCost(next);
+      if (nextCost < (cost.get(nextKey) ?? Infinity)) {
+        cost.set(nextKey, nextCost);
+        previous.set(nextKey, current);
+      }
     }
   }
 
+  let targetKey = goalKey;
   if (!previous.has(goalKey)) {
-    return [cellCenter(startCell), { x: goal.x, y: goal.y }];
+    let bestDistance = Infinity;
+    for (const key of previous.keys()) {
+      const center = cellCenter(parseKey(key));
+      const distance = Math.hypot(center.x - goal.x, center.y - goal.y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        targetKey = key;
+      }
+    }
   }
 
   const cells = [];
-  let current = goalCell;
-  while (current) {
+  const seen = new Set();
+  let current = parseKey(targetKey);
+  while (current && !seen.has(cellKey(current))) {
+    seen.add(cellKey(current));
     cells.push(current);
     current = previous.get(cellKey(current));
   }
@@ -116,47 +173,71 @@ export function findPath(start, goal, map) {
 export function nextWaypoint(start, goal, map) {
   const startCell = cellForPoint(start.x, start.y);
   const goalCell = cellForPoint(goal.x, goal.y);
+  const walls = map?.walls ?? [];
   if (cellKey(startCell) === cellKey(goalCell)) {
-    return { x: goal.x, y: goal.y };
+    if (isSegmentClear(start, goal, walls)) return { x: goal.x, y: goal.y };
+    return cellCenter(startCell);
   }
   const path = findPath(start, goal, map);
-  if (path.length < 2) return { x: goal.x, y: goal.y };
+  if (path.length < 2) return cellCenter(startCell);
   const center = path[0];
-  if (Math.hypot(start.x - center.x, start.y - center.y) > 18) {
-    return center;
-  }
+  if (Math.hypot(start.x - center.x, start.y - center.y) > 18) return center;
   return path[1];
 }
 
 export function createPathFollower() {
-  let goalKey = null;
+  let signature = '';
   let path = [];
   let waypointIndex = 1;
 
   return {
     next(start, goal, map) {
+      const startCell = cellForPoint(start.x, start.y);
       const goalCell = cellForPoint(goal.x, goal.y);
-      const nextGoalKey = cellKey(goalCell);
-      if (nextGoalKey !== goalKey || path.length === 0) {
-        goalKey = nextGoalKey;
+      const nextSignature = `${cellKey(startCell)}>${cellKey(goalCell)}`;
+      if (nextSignature !== signature || path.length === 0) {
+        signature = nextSignature;
         path = findPath(start, goal, map);
         waypointIndex = 1;
       }
 
       while (
         waypointIndex < path.length
-        && Math.hypot(
-          start.x - path[waypointIndex].x,
-          start.y - path[waypointIndex].y,
-        ) <= 18
+        && Math.hypot(start.x - path[waypointIndex].x, start.y - path[waypointIndex].y) <= 22
       ) {
         waypointIndex += 1;
       }
-      return waypointIndex < path.length
-        ? path[waypointIndex]
-        : { x: goal.x, y: goal.y };
+      let waypoint = waypointIndex < path.length ? path[waypointIndex] : path.at(-1);
+      const walls = map?.walls ?? [];
+      if (waypoint && !isSegmentClear(start, waypoint, walls)) {
+        path = findPath(start, goal, map);
+        waypointIndex = 1;
+        while (
+          waypointIndex < path.length
+          && Math.hypot(start.x - path[waypointIndex].x, start.y - path[waypointIndex].y) <= 22
+        ) {
+          waypointIndex += 1;
+        }
+        waypoint = waypointIndex < path.length ? path[waypointIndex] : path.at(-1);
+      }
+      return waypoint ?? { x: start.x, y: start.y };
     },
   };
+}
+
+export function safeDrivePoint(self, target) {
+  let x = clamp(target.x, 64, 1136);
+  let y = clamp(target.y, 108, 592);
+  if (self.y < 124) {
+    x = self.x;
+    y = Math.max(y, self.y + 150);
+  } else if (self.y > 592) {
+    y = Math.min(y, 520);
+  }
+  if (self.x < 48) x = Math.max(x, 140);
+  if (self.x > 1152) x = Math.min(x, 1060);
+  if (self.x > 980 && self.y < 220) y = Math.max(y, 300);
+  return { x, y };
 }
 
 export function normalizeAngle(angle) {

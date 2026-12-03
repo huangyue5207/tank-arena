@@ -1,33 +1,38 @@
-import { angleTo, createPathFollower, driveToward, normalizeAngle } from '../navigation.js';
+import { createPathFollower } from '../navigation.js';
+import { createAimLock, createDodgeMemory, decideCombat } from '../tactics.js';
 
-const WAYPOINTS = [
-  { x: 180, y: 350 },
-  { x: 420, y: 230 },
-  { x: 660, y: 470 },
-  { x: 900, y: 230 },
+const PATROL = [
   { x: 1140, y: 470 },
+  { x: 1020, y: 590 },
+  { x: 900, y: 470 },
+  { x: 780, y: 350 },
+  { x: 660, y: 230 },
+  { x: 540, y: 350 },
+  { x: 780, y: 470 },
+  { x: 1020, y: 470 },
 ];
 
 export function createScript(agent) {
   const navigator = createPathFollower();
+  const dodge = createDodgeMemory();
+  const aimLock = createAimLock();
+  let index = 0;
   return {
     update(view) {
-      const wp = WAYPOINTS[Math.floor(view.time / 3) % WAYPOINTS.length];
-      const routeTarget = navigator.next(view.self, wp, view.map);
-      const movement = driveToward(view.self, routeTarget, 0.85, 1.8);
-      let fire = false;
-      let aim = view.self.turret;
-      for (const t of view.tanks) {
-        if (t.id === view.self.id || !t.alive) continue;
-        const a = angleTo(view.self.x, view.self.y, t.x, t.y);
-        const err = Math.abs(normalizeAngle(a - view.self.heading));
-        if (err < 0.4) {
-          fire = view.self.cooldown <= 0;
-          aim = a;
-          break;
-        }
+      const goal = PATROL[index];
+      if (Math.hypot(view.self.x - goal.x, view.self.y - goal.y) < 42) {
+        index = (index + 1) % PATROL.length;
       }
-      return { ...movement, aim, fire };
+      return decideCombat(view, {
+        navigator,
+        dodge,
+        goal: PATROL[index],
+        throttle: 0.9,
+        turnScale: 0.5,
+        allowBank: false,
+        aimLock,
+        agent,
+      });
     },
   };
 }

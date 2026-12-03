@@ -69,6 +69,25 @@ test('renderWorld paints a white field, walls, living tanks and bullets but skip
   assert.ok(ctx.calls.some((c) => c[0] === 'arc' && c[1] === 200 && c[2] === 200));
 });
 
+test('bullets are tinted with their owner color', () => {
+  const world = createWorld({
+    tanks: [{ id: 'gpt', name: 'gpt', color: '#e53935', x: 180, y: 110 }],
+    walls: [],
+  });
+  world.bullets.push({
+    id: 1, x: 200, y: 200, vx: 0, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
+  });
+  const ctx = mockCtx();
+  const fills = [];
+  ctx.fill = () => {
+    const previous = ctx.calls.at(-1);
+    fills.push({ style: ctx.fillStyle, arc: previous?.[0] === 'arc' ? previous : null });
+    ctx.calls.push(['fill']);
+  };
+  renderWorld(ctx, world);
+  assert.ok(fills.some((fill) => fill.arc?.[1] === 200 && fill.style === '#e53935'));
+});
+
 test('renderWorld draws layered tank details instead of a plain square', () => {
   const world = createWorld({
     tanks: [{ id: 'gpt', name: 'gpt', color: '#e53935', x: 180, y: 110, heading: 0.2, turret: 1.1 }],

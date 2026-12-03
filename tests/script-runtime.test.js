@@ -135,7 +135,10 @@ test('all five scripts return clampable commands', () => {
 
 test('gpt camps and withholds fire early when safe and many enemies remain', () => {
   const script = createGpt({ id: 'gpt', name: 'gpt' });
-  const view = baseView({ time: 5 });
+  const view = baseView({
+    time: 5,
+    map: { width: 1200, height: 700, walls: WALLS },
+  });
   const cmd = script.update(view);
   assert.equal(cmd.fire, false);
   assert.ok(Math.abs(cmd.throttle) <= 0.15);
@@ -189,7 +192,7 @@ test('doubao keeps moving through waypoints', () => {
   assert.ok(Math.abs(cmd.throttle) > 0.2);
 });
 
-test('gemini uses a wall bounce when the direct path is blocked', () => {
+test('gemini does not treat a blocked opposing target as a bank shot', () => {
   const script = createGemini({ id: 'gemini', name: 'gemini' });
   const wall = { x1: 200, y1: 0, x2: 200, y2: 200 };
   const view = baseView({
@@ -198,12 +201,12 @@ test('gemini uses a wall bounce when the direct path is blocked', () => {
   });
   view.self = { id: 'gemini', name: 'gemini', x: 100, y: 40, heading: 0, turret: 0, cooldown: 0, alive: true };
   view.tanks = [
-    { id: 'gemini', name: 'gemini', x: 100, y: 40, heading: 0, turret: 0, alive: true },
+    view.self,
     { id: 'gpt', name: 'gpt', x: 300, y: 40, heading: 0, turret: 0, alive: true },
   ];
   const cmd = script.update(view);
-  assert.equal(typeof cmd.aim, 'number');
-  assert.ok(cmd.aim > 0.2, 'should aim down-right toward the wall rather than straight at +x');
+  assert.equal(cmd.fire, false);
+  assert.ok(Math.abs(cmd.aim) < 0.2, 'no bounce reaches an enemy on the far side of this wall');
 });
 
 test('claude turns toward the next corridor instead of driving directly through a wall', () => {
@@ -240,32 +243,99 @@ test('deepseek presses through the maze while keeping a separate turret aim', ()
   assert.notEqual(Math.sign(cmd.turn), Math.sign(cmd.aim), 'drive route and turret aim need not share a heading');
 });
 
-test('doubao patrols through a maze corridor rather than aiming at the next room directly', () => {
+test('doubao first patrols down the right hall instead of into the top dead-end', () => {
   const script = createDoubao({ id: 'doubao', name: 'doubao' });
   const self = { id: 'doubao', name: 'doubao', x: 1140, y: 350, heading: 0, turret: 0, cooldown: 0, alive: true };
   const view = baseView({
-    time: 1,
+    time: 0.2,
     map: { width: 1200, height: 700, walls: WALLS },
     self,
   });
   const cmd = clampCommand(script.update(view));
-  assert.ok(Math.abs(cmd.throttle) > 0.2);
-  assert.ok(Math.abs(cmd.turn) < 0.9, 'the patrol first turns into an open vertical corridor');
+  assert.equal(cmd.fire, false);
+  assert.ok(cmd.throttle > 0.5);
+  assert.ok(cmd.turn > 0.8, 'the first open exit is downward');
 });
 
-test('gemini slows down to hold a bank-shot angle when the direct route is blocked', () => {
-  const script = createGemini({ id: 'gemini', name: 'gemini' });
-  const wall = { x1: 200, y1: 0, x2: 200, y2: 200 };
+test('claude does not fire a clear shot during the opening instant', () => {
+  const script = createClaude({ id: 'claude', name: 'claude' });
+  const self = { id: 'claude', x: 100, y: 100, heading: 0, turret: 0, cooldown: 0, alive: true };
+  const view = baseView({
+    time: 0,
+    self,
+    tanks: [self, { id: 'gpt', x: 320, y: 100, heading: 0, turret: 0, alive: true }],
+    map: { width: 1200, height: 700, walls: [] },
+  });
+  assert.equal(script.update(view).fire, false);
+  view.time = 1.2;
+  assert.equal(script.update(view).fire, true);
+});
+
+test('claude sidesteps a bullet on its flank instead of firing', () => {
+  const script = createClaude({ id: 'claude', name: 'claude' });
+  const self = { id: 'claude', x: 300, y: 350, heading: 0, turret: 0, cooldown: 0, alive: true };
   const view = baseView({
     time: 2,
-    map: { width: 1200, height: 700, walls: [wall] },
+    self,
+    tanks: [self, { id: 'gpt', x: 520, y: 350, heading: 0, turret: 0, alive: true }],
+    bullets: [{ x: 246, y: 350, vx: 240, vy: 0, ownerId: 'deepseek', bounces: 1 }],
+    map: { width: 1200, height: 700, walls: [] },
   });
-  view.self = { id: 'gemini', name: 'gemini', x: 100, y: 80, heading: 0, turret: 0, cooldown: 0, alive: true };
-  view.tanks = [
-    view.self,
-    { id: 'gpt', name: 'gpt', x: 300, y: 40, heading: 0, turret: 0, alive: true },
-  ];
   const cmd = clampCommand(script.update(view));
-  assert.ok(cmd.aim > 0.2);
-  assert.ok(cmd.throttle < 0.6, 'gemini should hold an angle instead of charging the blocking wall');
+  assert.equal(cmd.fire, false);
+  assert.ok(cmd.throttle > 0.6);
+  assert.ok(Math.abs(cmd.turn) > 0.6, 'a head-on bullet requires a visible sideways turn');
+});
+
+test('deepseek does not fire into the spawn corner and turns toward the exit', () => {
+  const script = createDeepseek({ id: 'deepseek', name: 'deepseek' });
+  const aim = Math.atan2(110 - 470, 900 - 60);
+  const self = {
+    id: 'deepseek', x: 60, y: 470, heading: 0.2, turret: aim, cooldown: 0, alive: true,
+  };
+  const view = baseView({
+    time: 0.1,
+    self,
+    map: { width: 1200, height: 700, walls: WALLS },
+    tanks: [self, { id: 'gpt', x: 900, y: 110, heading: 0, turret: 0, alive: true }],
+  });
+  const cmd = clampCommand(script.update(view));
+  assert.equal(cmd.fire, false);
+  assert.ok(cmd.turn > 0.4);
+  assert.ok(cmd.throttle > 0.5);
+});
+
+test('gemini holds a verified bank and does not spray a blocked direct shot', () => {
+  const script = createGemini({ id: 'gemini', name: 'gemini' });
+  const walls = [
+    { x1: 40, y1: 180, x2: 160, y2: 180 },
+    { x1: 200, y1: 0, x2: 200, y2: 400 },
+  ];
+  const self = { id: 'gemini', x: 100, y: 100, heading: 0, turret: Math.PI / 4, cooldown: 0, alive: true };
+  const view = baseView({
+    time: 0.2,
+    self,
+    tanks: [self, { id: 'gpt', x: 100, y: 300, heading: 0, turret: 0, alive: true }],
+    map: { width: 1200, height: 700, walls },
+  });
+  const early = clampCommand(script.update(view));
+  assert.ok(Math.abs(early.aim - Math.PI / 4) < 0.2);
+  assert.equal(early.fire, false);
+  view.time = 1.2;
+  const ready = clampCommand(script.update(view));
+  assert.equal(ready.fire, true);
+  assert.ok(ready.throttle < 0.6);
+});
+
+test('gpt leaves camp through the lower corridor instead of the top wall', () => {
+  const script = createGpt({ id: 'gpt', name: 'gpt' });
+  const self = { id: 'gpt', x: 180, y: 110, heading: 0, turret: 0, cooldown: 0, alive: true };
+  const view = baseView({
+    time: 40,
+    self,
+    map: { width: 1200, height: 700, walls: WALLS },
+  });
+  const cmd = clampCommand(script.update(view));
+  assert.ok(cmd.turn > 0.7, 'the route off the top row goes down before it goes right');
+  assert.ok(cmd.throttle > 0.3);
 });

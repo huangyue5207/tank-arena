@@ -40,11 +40,22 @@ test('nextWaypoint returns the target when the target is in the same room', () =
   assert.deepEqual(nextWaypoint(SPAWN_SLOTS.gpt, target, map), target);
 });
 
-test('createPathFollower keeps the selected route while steering through a corner', () => {
+test('createPathFollower replans after the tank changes cells', () => {
   const follower = createPathFollower();
   const goal = { x: 900, y: 350 };
   const first = follower.next({ x: 300, y: 350 }, goal, map);
-  assert.deepEqual(first, { x: 180, y: 350 });
-  const afterTurnDrift = follower.next({ x: 300, y: 230 }, goal, map);
-  assert.notDeepEqual(afterTurnDrift, { x: 300, y: 350 });
+  assert.deepEqual(first, { x: 300, y: 470 });
+  const afterCellChange = follower.next({ x: 300, y: 230 }, goal, map);
+  assert.ok(isSegmentClear({ x: 300, y: 230 }, afterCellChange, WALLS));
+  assert.notDeepEqual(afterCellChange, first);
+});
+
+test('routes leave the outer top corridor when a lower corridor reaches the goal', () => {
+  const fromGpt = findPath({ x: 180, y: 110 }, { x: 660, y: 350 }, map);
+  assert.deepEqual(fromGpt[1], { x: 180, y: 230 });
+  const fromDoubao = findPath({ x: 1140, y: 350 }, { x: 300, y: 350 }, map);
+  assert.ok(
+    fromDoubao.every((point) => point.y > 120 || point.x < 1000),
+    fromDoubao.map((point) => `${point.x},${point.y}`).join(' '),
+  );
 });

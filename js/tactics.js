@@ -1,0 +1,274 @@
+import {
+  angleTo,
+  closestWallHit,
+  driveToward,
+  isSegmentClear,
+  normalizeAngle,
+  safeDrivePoint,
+} from './navigation.js';
+
+export const OPENING_FIRE_DELAY = 0.8;
+const HIT_RADIUS = 16;
+
+export function createDodgeMemory() {
+  let direction = null;
+  let until = 0;
+  return {
+    hold(now, nextDirection) {
+      if (direction != null && now < until) return direction;
+      direction = nextDirection;
+      until = now + 0.4;
+      return direction;
+    },
+  };
+}
+
+export function createAimLock() {
+  let since = null;
+  let angle = null;
+  return {
+    ready(now, solution) {
+      if (solution == null) {
+        since = null;
+        angle = null;
+        return false;
+      }
+      if (since == null || angle == null || Math.abs(normalizeAngle(solution - angle)) > 0.22) {
+        since = now;
+        angle = solution;
+        return false;
+      }
+      return now - since >= 0.65;
+    },
+  };
+}
+
+function distance(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+export function nearestEnemy(view) {
+  let enemy = null;
+  let best = Infinity;
+  for (const tank of view.tanks) {
+    if (tank.id === view.self.id || !tank.alive) continue;
+    const gap = distance(view.self, tank);
+    if (gap < best) {
+      best = gap;
+      enemy = tank;
+    }
+  }
+  return enemy;
+}
+
+export function aimHits(self, angle, enemy, walls) {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const rx = enemy.x - self.x;
+  const ry = enemy.y - self.y;
+  const along = rx * dx + ry * dy;
+  if (along < 24) return false;
+  const miss = Math.hypot(rx - dx * along, ry - dy * along);
+  if (miss > HIT_RADIUS) return false;
+  const end = { x: self.x + dx * (along - 8), y: self.y + dy * (along - 8) };
+  return isSegmentClear(self, end, walls);
+}
+
+export function bankAim(self, enemy, walls) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const wall of walls ?? []) {
+    const vertical = Math.abs(wall.x1 - wall.x2) <= 1e-6;
+    const horizontal = Math.abs(wall.y1 - wall.y2) <= 1e-6;
+    if (!vertical && !horizontal) continue;
+    if (vertical && (self.x - wall.x1) * (enemy.x - wall.x1) <= 0) continue;
+    if (horizontal && (self.y - wall.y1) * (enemy.y - wall.y1) <= 0) continue;
+    const mirror = vertical
+      ? { x: wall.x1 * 2 - enemy.x, y: enemy.y }
+      : { x: enemy.x, y: wall.y1 * 2 - enemy.y };
+    const hit = closestWallHit(self, mirror, [wall]);
+    if (!hit || hit.t < 0.05 || hit.t > 0.97) continue;
+    const impact = { x: hit.x, y: hit.y };
+    if (vertical) {
+      const low = Math.min(wall.y1, wall.y2) + 10;
+      const high = Math.max(wall.y1, wall.y2) - 10;
+      if (impact.y < low || impact.y > high) continue;
+    } else {
+      const low = Math.min(wall.x1, wall.x2) + 10;
+      const high = Math.max(wall.x1, wall.x2) - 10;
+      if (impact.x < low || impact.x > high) continue;
+    }
+    const others = walls.filter((candidate) => candidate !== wall);
+    if (!isSegmentClear(self, impact, others)) continue;
+    if (!isSegmentClear(impact, enemy, others)) continue;
+    const score = distance(self, impact) + distance(impact, enemy);
+    if (score < 90 || score > 1050 || score >= bestScore) continue;
+    bestScore = score;
+    best = angleTo(self.x, self.y, impact.x, impact.y);
+  }
+  return best;
+}
+
+function shotSolution(self, enemy, walls, allowBank) {
+  const direct = angleTo(self.x, self.y, enemy.x, enemy.y);
+  if (aimHits(self, direct, enemy, walls)) return direct;
+  if (!allowBank) return null;
+  const bank = bankAim(self, enemy, walls);
+  return bank == null ? null : bank;
+}
+
+function reflectedVelocity(vx, vy, wall) {
+  const horizontal = Math.abs(wall.x2 - wall.x1) >= Math.abs(wall.y2 - wall.y1);
+  return horizontal ? { vx, vy: -vy } : { vx: -vx, vy };
+}
+
+function approachTime(self, x, y, vx, vy, horizon) {
+  const speed2 = vx * vx + vy * vy;
+  if (speed2 < 1600) return null;
+  const time = ((self.x - x) * vx + (self.y - y) * vy) / speed2;
+  if (time <= 0.02 || time > horizon) return null;
+  const miss = Math.hypot(self.x - (x + vx * time), self.y - (y + vy * time));
+  return miss <= 36 ? time : null;
+}
+
+export function imminentThreat(self, bullets, walls) {
+  let best = null;
+  for (const bullet of bullets ?? []) {
+    if (!bullet || bullet.ownerId === self.id) continue;
+    const speed = Math.hypot(bullet.vx, bullet.vy);
+    if (speed < 40) continue;
+    const dx = self.x - bullet.x;
+    const dy = self.y - bullet.y;
+    const gap = Math.hypot(dx, dy);
+    const direct = approachTime(self, bullet.x, bullet.y, bullet.vx, bullet.vy, 0.95);
+    let bounced = null;
+    const reach = {
+      x: bullet.x + bullet.vx * 0.85,
+      y: bullet.y + bullet.vy * 0.85,
+    };
+    const hit = closestWallHit(bullet, reach, walls);
+    if (hit && hit.t > 0.02 && hit.t < 0.98) {
+      const reflected = reflectedVelocity(bullet.vx, bullet.vy, hit.wall);
+      bounced = approachTime(self, hit.x, hit.y, reflected.vx, reflected.vy, 0.9);
+      if (bounced != null) bounced += hit.t * 0.85;
+    }
+    const closing = dx * bullet.vx + dy * bullet.vy;
+    const beside = gap < 72 && closing > 0;
+    const time = [direct, bounced].filter((value) => value != null).sort((a, b) => a - b)[0];
+    if (!beside && time == null) continue;
+    const urgency = time ?? gap / speed;
+    if (!best || urgency < best.urgency) best = { bullet, urgency };
+  }
+  return best;
+}
+
+function enemyHasLineOfSight(self, tanks, walls) {
+  return (tanks ?? []).some((enemy) => (
+    enemy?.alive
+    && enemy.id !== self.id
+    && isSegmentClear(self, enemy, walls)
+  ));
+}
+
+function sidestepScore(self, direction, walls) {
+  let best = -1;
+  for (const travel of [36, 78]) {
+    const probe = {
+      x: self.x + Math.cos(direction) * travel,
+      y: self.y + Math.sin(direction) * travel,
+    };
+    if (probe.x < 60 || probe.x > 1140 || probe.y < 108 || probe.y > 592) continue;
+    if (probe.x > 980 && probe.y < 210) continue;
+    if (!isSegmentClear(self, probe, walls)) continue;
+    best = Math.max(best, travel / 78);
+  }
+  return best;
+}
+
+function dodgeDirection(self, bullet, walls) {
+  const angle = Math.atan2(bullet.vy, bullet.vx);
+  const lateral = Math.sin(angle) * (self.x - bullet.x) - Math.cos(angle) * (self.y - bullet.y);
+  const preferred = lateral >= 0 ? angle + Math.PI / 2 : angle - Math.PI / 2;
+  const alternate = preferred === angle + Math.PI / 2 ? angle - Math.PI / 2 : angle + Math.PI / 2;
+  if (sidestepScore(self, preferred, walls) > 0) return preferred;
+  if (sidestepScore(self, alternate, walls) > 0) return alternate;
+  return preferred;
+}
+
+export function decideCombat(view, config) {
+  const self = view.self;
+  const walls = view.map?.walls ?? [];
+  const enemy = nearestEnemy(view);
+  const threat = imminentThreat(self, view.bullets, walls);
+  if (threat && config.dodge) {
+    const direction = config.dodge.hold(
+      view.time,
+      dodgeDirection(self, threat.bullet, walls),
+    );
+    const movement = driveToward(
+      self,
+      {
+        x: self.x + Math.cos(direction) * 80,
+        y: self.y + Math.sin(direction) * 80,
+      },
+      1,
+      0.35,
+    );
+    return {
+      ...movement,
+      aim: enemy ? angleTo(self.x, self.y, enemy.x, enemy.y) : self.turret,
+      fire: false,
+    };
+  }
+
+  const living = view.tanks.filter((tank) => tank.id !== self.id && tank.alive).length;
+  const exposed = enemyHasLineOfSight(self, view.tanks, walls);
+  if (config.campUntil && view.time < config.campUntil && living > 2 && !exposed) {
+    return {
+      turn: self.y < 108 ? 1 : 0,
+      throttle: 0,
+      aim: enemy ? angleTo(self.x, self.y, enemy.x, enemy.y) : self.turret,
+      fire: false,
+    };
+  }
+
+  const destination = config.goal ?? enemy;
+  if (!destination || !config.navigator) {
+    return { turn: 0, throttle: 0, aim: self.turret, fire: false };
+  }
+  let routePoint = config.navigator.next(self, destination, view.map);
+  if (
+    config.dodge
+    && enemy
+    && distance(self, enemy) < 230
+    && isSegmentClear(self, enemy, walls)
+  ) {
+    const incoming = angleTo(enemy.x, enemy.y, self.x, self.y);
+    const side = config.dodge.hold(view.time, dodgeDirection(
+      self,
+      { x: enemy.x, y: enemy.y, vx: Math.cos(incoming), vy: Math.sin(incoming) },
+      walls,
+    ));
+    routePoint = {
+      x: self.x + Math.cos(side) * 80,
+      y: self.y + Math.sin(side) * 80,
+    };
+  }
+  const route = safeDrivePoint(self, routePoint);
+  const gap = distance(self, route);
+  const movement = driveToward(
+    self,
+    route,
+    gap < 24 ? 0 : (config.throttle ?? 1),
+    config.turnScale ?? 0.48,
+  );
+  const solution = enemy ? shotSolution(self, enemy, walls, config.allowBank === true) : null;
+  const aim = solution ?? (enemy ? angleTo(self.x, self.y, enemy.x, enemy.y) : self.turret);
+  const aligned = Math.abs(normalizeAngle(aim - self.turret)) < 0.18;
+  const held = config.aimLock ? config.aimLock.ready(view.time, solution) : solution != null;
+  return {
+    ...movement,
+    aim,
+    fire: held && view.time >= OPENING_FIRE_DELAY && self.cooldown <= 0 && aligned,
+  };
+}
