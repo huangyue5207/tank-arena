@@ -29,13 +29,13 @@ test('physics constants match the locked spec', () => {
   assert.equal(WORLD_WIDTH, 1200);
   assert.equal(WORLD_HEIGHT, 700);
   assert.equal(TANK_RADIUS, 14);
-  assert.equal(BULLET_RADIUS, 2.5);
+  assert.equal(BULLET_RADIUS, 2.0);
   assert.equal(MAX_SPEED, 120);
   assert.equal(TURN_RATE, 3.2);
   assert.equal(BULLET_SPEED, 360);
   assert.equal(FIRE_COOLDOWN, 0.45);
   assert.equal(MAX_RICOCHETS, 8);
-  assert.equal(BULLET_MAX_LIFE, 3.0);
+  assert.equal(BULLET_MAX_LIFE, 1.5);
   assert.equal(TICK_DT, 1 / 60);
   assert.equal(STATIONARY_THRESHOLD, 8);
   assert.equal(MATCH_TIME_CAP, 180);
@@ -115,6 +115,18 @@ test('heading PI/2 moves +y (clockwise, y-down)', () => {
   applyTankCommand(tank, { turn: 0, throttle: 1, fire: false }, 1);
   assert.ok(Math.abs(tank.x - 0) < 1e-6);
   assert.ok(Math.abs(tank.y - 120) < 1e-6);
+});
+
+test('throttle moves only along the hull axis while the hull turns', () => {
+  const tank = {
+    id: 'gpt', name: 'gpt', color: '#e53935',
+    x: 0, y: 0, heading: 0, turret: 0,
+    cooldown: 0, alive: true, kills: 0, speed: 0,
+  };
+  applyTankCommand(tank, { turn: 1, throttle: 1, fire: false }, TICK_DT);
+  assert.ok(Math.abs(tank.y) < 1e-9, 'a turning tank does not slide sideways');
+  assert.ok(Math.abs(tank.x - MAX_SPEED * TICK_DT) < 1e-9);
+  assert.ok(Math.abs(tank.heading - TURN_RATE * TICK_DT) < 1e-9);
 });
 
 test('turn 1 rotates clockwise at TURN_RATE', () => {

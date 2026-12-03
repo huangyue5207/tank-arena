@@ -221,8 +221,9 @@ test('gpt leaves its pocket early when a nearby enemy bullet threatens it', () =
   const cmd = clampCommand(script.update(view));
   assert.equal(cmd.fire, false);
   assert.equal(cmd.burst, undefined);
-  assert.ok(cmd.throttle > 0.4 && cmd.throttle <= 1, 'a dodge keeps cruise throttle');
-  assert.ok(Math.abs(cmd.turn) > 0.2, 'the hull eases off the bullet instead of snapping into a dash');
+  assert.ok(Math.abs(cmd.throttle) <= 1);
+  assert.ok(Math.abs(cmd.turn) > 0.5, 'a shot on the hull axis makes the tank turn before it can leave the line');
+  assert.ok(Math.abs(cmd.throttle) < 0.2, 'the hull turns in place instead of sliding sideways');
 });
 
 test('gpt hunts after the camp period', () => {
@@ -359,8 +360,9 @@ test('claude halts and turns off a head-on bullet instead of driving into it', (
   const cmd = clampCommand(script.update(view));
   assert.equal(cmd.fire, false);
   assert.equal(cmd.burst, undefined);
-  assert.ok(cmd.throttle > 0.5 && cmd.throttle <= 1, 'a head-on bullet does not change cruise speed');
-  assert.ok(Math.abs(cmd.turn) > 0.2, 'the hull turns a little off the shot line');
+  assert.ok(Math.abs(cmd.throttle) <= 1);
+  assert.ok(Math.abs(cmd.turn) > 0.5, 'a head-on bullet turns the hull before the tank drives off the line');
+  assert.ok(Math.abs(cmd.throttle) < 0.2, 'the tank does not translate sideways off its treads');
 });
 
 test('gpt leaves camp when an enemy steps into the alcove', () => {

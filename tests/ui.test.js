@@ -40,6 +40,7 @@ function mockCtx() {
     roundRect(...a) { calls.push(['roundRect', ...a]); },
     fill() { calls.push(['fill']); },
     stroke() { calls.push(['stroke']); },
+    strokeRect(...a) { calls.push(['strokeRect', ...a]); },
     translate(...a) { calls.push(['translate', ...a]); },
     rotate(...a) { calls.push(['rotate', ...a]); },
     fillText(...a) { calls.push(['fillText', ...a]); },
@@ -66,7 +67,7 @@ test('renderWorld paints a white field, walls, living tanks and bullets but skip
   assert.ok(ctx.calls.some((c) => c[0] === 'lineTo' && c[1] === 1200 && c[2] === 50));
   assert.ok(ctx.calls.some((c) => c[0] === 'fillText' && String(c[1]) === 'gpt'));
   assert.ok(!ctx.calls.some((c) => c[0] === 'fillText' && String(c[1]) === 'claude'));
-  assert.ok(ctx.calls.some((c) => c[0] === 'arc' && c[1] === 200 && c[2] === 200 && c[3] === 2.5));
+  assert.ok(ctx.calls.some((c) => c[0] === 'arc' && c[1] === 200 && c[2] === 200 && c[3] === 2));
 });
 
 test('bullets are tinted with their owner color', () => {
@@ -88,7 +89,7 @@ test('bullets are tinted with their owner color', () => {
   assert.ok(fills.some((fill) => fill.arc?.[1] === 200 && fill.style === '#e53935'));
 });
 
-test('renderWorld draws layered tank details instead of a plain square', () => {
+test('renderWorld draws a square hull with treads and a separate turret', () => {
   const world = createWorld({
     tanks: [{ id: 'gpt', name: 'gpt', color: '#e53935', x: 180, y: 110, heading: 0.2, turret: 1.1 }],
     walls: [],
@@ -96,9 +97,12 @@ test('renderWorld draws layered tank details instead of a plain square', () => {
   const ctx = mockCtx();
   renderWorld(ctx, world);
   const arcs = ctx.calls.filter((c) => c[0] === 'arc');
-  assert.ok(arcs.length >= 3, 'tank should include turret rim, turret, and hatch circles');
-  assert.ok(ctx.calls.some((c) => c[0] === 'roundRect'), 'hull and tread pads should have rounded geometry');
-  assert.ok(ctx.calls.some((c) => c[0] === 'fillRect'), 'barrel should be a separate filled shape');
+  const square = ctx.calls.find((c) => c[0] === 'fillRect' && c[3] === 28 && c[4] === 28);
+  assert.ok(square, 'the hull silhouette is a 28px square');
+  assert.ok(ctx.calls.some((c) => c[0] === 'strokeRect' && c[3] === 28 && c[4] === 28));
+  assert.ok(!ctx.calls.some((c) => c[0] === 'roundRect'), 'the hull corners stay square');
+  assert.ok(arcs.length >= 3, 'turret rim, turret, and hatch stay round');
+  assert.ok(ctx.calls.some((c) => c[0] === 'fillRect' && c[3] > 8 && c[4] === 4), 'the barrel is a separate block');
 });
 
 test('HUD tank icons use layered sprites with dark treads and no clip-path polygon', () => {

@@ -9,14 +9,6 @@ function shadeColor(color, factor) {
   return `rgb(${channels.join(', ')})`;
 }
 
-function roundedRect(ctx, x, y, width, height, radius) {
-  if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(x, y, width, height, radius);
-  } else {
-    ctx.rect(x, y, width, height);
-  }
-}
-
 export function renderWorld(ctx, world) {
   ctx.save();
   ctx.fillStyle = '#ffffff';
@@ -46,37 +38,31 @@ export function renderWorld(ctx, world) {
     const dark = shadeColor(tank.color, 0.62);
     const bodyStroke = shadeColor(tank.color, 0.48);
 
+    const half = TANK_RADIUS;
     ctx.save();
     ctx.translate(tank.x, tank.y);
     ctx.rotate(tank.heading);
-    ctx.fillStyle = dark;
-    ctx.beginPath();
-    roundedRect(ctx, -12, -8, 5, 16, 2);
-    ctx.fill();
-    ctx.beginPath();
-    roundedRect(ctx, 7, -8, 5, 16, 2);
-    ctx.fill();
-    ctx.fillStyle = bodyStroke;
-    ctx.fillRect(-12, -5, 5, 3);
-    ctx.fillRect(-12, 2, 5, 3);
-    ctx.fillRect(7, -5, 5, 3);
-    ctx.fillRect(7, 2, 5, 3);
     ctx.fillStyle = tank.color;
+    ctx.fillRect(-half, -half, half * 2, half * 2);
     ctx.strokeStyle = bodyStroke;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    roundedRect(ctx, -8, -7, 16, 14, 3);
-    ctx.fill();
-    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-half, -half, half * 2, half * 2);
+    ctx.fillStyle = dark;
+    ctx.fillRect(-half, -half, half * 2, 5);
+    ctx.fillRect(-half, half - 5, half * 2, 5);
+    ctx.fillStyle = bodyStroke;
+    for (const treadY of [-half + 1.5, half - 3.5]) {
+      ctx.fillRect(-9, treadY, 4, 2);
+      ctx.fillRect(-1, treadY, 4, 2);
+      ctx.fillRect(7, treadY, 4, 2);
+    }
     ctx.restore();
 
     ctx.save();
     ctx.translate(tank.x, tank.y);
     ctx.rotate(tank.turret);
     ctx.fillStyle = dark;
-    ctx.beginPath();
-    roundedRect(ctx, 2, -2, TANK_RADIUS - 1, 4, 1);
-    ctx.fill();
+    ctx.fillRect(2, -2, TANK_RADIUS - 1, 4);
     ctx.restore();
 
     ctx.save();

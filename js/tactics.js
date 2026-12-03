@@ -307,25 +307,45 @@ function collectThreats(self, bullets, walls) {
   return threats;
 }
 
-function clearanceShift(self, threats, walls, preferAngle) {
-  const radii = [12, 18, 24, 32, 42];
-  for (const radius of radii) {
-    let best = null;
-    for (let i = 0; i < 16; i += 1) {
-      const angle = (Math.PI * 2 * i) / 16;
-      const point = {
-        x: self.x + Math.cos(angle) * radius,
-        y: self.y + Math.sin(angle) * radius,
-      };
-      if (!pointClears(point, threats) || !standable(self, point, walls)) continue;
-      const stick = preferAngle == null ? 0 : Math.cos(angle - preferAngle);
-      const forward = Math.cos(angle - self.heading) * 0.2;
-      const score = stick + forward;
-      if (!best || score > best.score) best = { point, angle, score };
-    }
-    if (best) return best;
+function alongHull(self, direction, distance) {
+  return {
+    x: self.x + Math.cos(direction) * distance,
+    y: self.y + Math.sin(direction) * distance,
+  };
+}
+
+function hullStepClears(self, direction, threats, walls) {
+  for (const distance of [16, 28, 40]) {
+    const point = alongHull(self, direction, distance);
+    if (pointClears(point, threats) && standable(self, point, walls)) return true;
   }
-  return null;
+  return false;
+}
+
+function hullDodge(self, threats, walls, cruise, preferAngle) {
+  const forward = self.heading;
+  const back = normalizeAngle(forward + Math.PI);
+  const ahead = hullStepClears(self, forward, threats, walls);
+  const reverse = hullStepClears(self, back, threats, walls);
+  if (ahead || reverse) {
+    const preferBack = preferAngle != null
+      && Math.abs(normalizeAngle(preferAngle - back)) < Math.abs(normalizeAngle(preferAngle - forward));
+    if (reverse && (!ahead || preferBack)) {
+      return { turn: 0, throttle: -cruise, angle: back };
+    }
+    return { turn: 0, throttle: cruise, angle: forward };
+  }
+  let turn = 1;
+  if (preferAngle != null) {
+    turn = normalizeAngle(preferAngle - forward) >= 0 ? 1 : -1;
+  } else {
+    const clockwise = alongHull(self, normalizeAngle(forward + 0.7), 28);
+    const counter = alongHull(self, normalizeAngle(forward - 0.7), 28);
+    const clockMiss = Math.min(...threats.map((shot) => shotLineMiss(clockwise, shot)));
+    const counterMiss = Math.min(...threats.map((shot) => shotLineMiss(counter, shot)));
+    if (counterMiss > clockMiss) turn = -1;
+  }
+  return { turn, throttle: 0, angle: normalizeAngle(forward + turn * 0.7) };
 }
 
 function segmentClears(from, to, threats) {
@@ -338,33 +358,6 @@ function segmentClears(from, to, threats) {
     if (!pointClears(point, threats)) return false;
   }
   return true;
-}
-
-function sameSideShift(self, routePoint, threats) {
-  let x = routePoint.x;
-  let y = routePoint.y;
-  for (let pass = 0; pass < 3; pass += 1) {
-    let moved = false;
-    for (const shot of threats) {
-      if (shotLineMiss({ x, y }, shot) >= GRAZE) continue;
-      const speed = Math.hypot(shot.vx, shot.vy) || 1;
-      const ux = shot.vx / speed;
-      const uy = shot.vy / speed;
-      let px = -uy;
-      let py = ux;
-      const side = (self.x - shot.x) * px + (self.y - shot.y) * py;
-      if (side < 0) {
-        px = -px;
-        py = -py;
-      }
-      const along = (x - shot.x) * ux + (y - shot.y) * uy;
-      x = shot.x + ux * along + px * (GRAZE + 2);
-      y = shot.y + uy * along + py * (GRAZE + 2);
-      moved = true;
-    }
-    if (!moved) break;
-  }
-  return { x, y };
 }
 
 function shotIntent(view, config, enemy, walls) {
@@ -407,34 +400,17 @@ export function decideCombat(view, config) {
   }
 
   if (threats.length && config.dodge) {
-    const prefer = config.dodge.prefer?.() ?? null;
-    let steer = null;
     if (!pointClears(self, threats)) {
-      steer = clearanceShift(self, threats, walls, prefer)?.point ?? null;
-    } else if (routePoint && !segmentClears(self, routePoint, threats)) {
-      const shifted = sameSideShift(self, routePoint, threats);
-      if (segmentClears(self, shifted, threats) && standable(self, shifted, walls)) {
-        steer = shifted;
-      } else {
-        const angle = Math.atan2(routePoint.y - self.y, routePoint.x - self.x);
-        for (const radius of [18, 28, 40]) {
-          const point = {
-            x: self.x + Math.cos(angle) * radius,
-            y: self.y + Math.sin(angle) * radius,
-          };
-          if (segmentClears(self, point, threats) && standable(self, point, walls)) {
-            steer = point;
-            break;
-          }
-        }
-      }
+      const dodge = hullDodge(self, threats, walls, cruiseThrottle(config), config.dodge.prefer?.() ?? null);
+      config.dodge.note?.(dodge.angle);
+      return holdBelowCeiling(self, {
+        turn: dodge.turn,
+        throttle: dodge.throttle,
+        aim: intent.aim,
+        fire: intent.fire,
+      });
     }
-    if (steer && distance(self, steer) >= 6) {
-      config.dodge.note?.(Math.atan2(steer.y - self.y, steer.x - self.x));
-      const movement = driveToward(self, steer, cruiseThrottle(config), config.turnScale ?? 0.45);
-      return holdBelowCeiling(self, { ...movement, aim: intent.aim, fire: intent.fire });
-    }
-    if (!pointClears(self, threats) || (routePoint && !segmentClears(self, routePoint, threats))) {
+    if (routePoint && !segmentClears(self, routePoint, threats)) {
       return holdBelowCeiling(self, { turn: 0, throttle: 0, aim: intent.aim, fire: intent.fire });
     }
   }

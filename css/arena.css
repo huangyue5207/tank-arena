@@ -91,7 +91,7 @@ html, body {
   width: 18px;
   height: 18px;
   border: 1px solid var(--tank-dark);
-  border-radius: 3px;
+  border-radius: 0;
   background: linear-gradient(
     90deg,
     var(--tank-dark) 0 3px,
