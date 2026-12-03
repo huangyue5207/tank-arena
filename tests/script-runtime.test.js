@@ -292,21 +292,19 @@ test('claude halts and turns off a head-on bullet instead of driving into it', (
   assert.ok(Math.abs(cmd.throttle) < 0.2, 'the tank does not translate sideways off its treads');
 });
 
-test('a nearby miss makes a holding tank dodge instead of standing still', () => {
-  const side = -Math.PI / 2;
+test('a nearby miss makes a kiting tank dodge instead of ignoring the bullet', () => {
   const scene = (id, bullets, time = 2) => baseView({
     time,
-    self: { id, name: id, x: 400, y: 350, heading: side, turret: 0, cooldown: 0, alive: true },
+    self: { id, name: id, x: 400, y: 350, heading: 0, turret: 0, cooldown: 0, alive: true },
     tanks: [
-      { id, name: id, x: 400, y: 350, heading: side, turret: 0, alive: true },
-      { id: 'foe', name: 'foe', x: 720, y: 350, heading: Math.PI, turret: Math.PI, alive: true },
+      { id, name: id, x: 400, y: 350, heading: 0, turret: 0, alive: true },
+      { id: 'foe', name: 'foe', x: 740, y: 350, heading: Math.PI, turret: Math.PI, alive: true },
     ],
     bullets,
     map: { width: 1200, height: 700, walls: [] },
   });
   const skim = { x: 320, y: 390, vx: 180, vy: 0, ownerId: 'foe', bounces: 0 };
   const abreast = { x: 400, y: 386, vx: 180, vy: 0, ownerId: 'foe', bounces: 0 };
-  const moving = (cmd) => Math.abs(cmd.turn) > 0.4 || Math.abs(cmd.throttle) > 0.4;
   for (const [id, factory] of [
     ['claude', createClaude],
     ['gemini', createGemini],
@@ -314,28 +312,28 @@ test('a nearby miss makes a holding tank dodge instead of standing still', () =>
     ['deepseek', createDeepseek],
   ]) {
     const quiet = clampCommand(factory({ id, name: id }).update(scene(id, [])));
-    assert.ok(Math.abs(quiet.turn) < 0.15 && Math.abs(quiet.throttle) < 0.15, `${id} was not holding still`);
+    assert.ok(Math.abs(quiet.throttle) > 0.4, `${id} planted at a good range`);
     const script = factory({ id, name: id });
     const dodged = clampCommand(script.update(scene(id, [skim])));
-    assert.ok(moving(dodged), `${id} ignored a bullet passing 40px from the hull`);
+    assert.ok(Math.abs(dodged.turn) > 0.4 && Math.abs(dodged.throttle) < 0.25, `${id} ignored a bullet passing 40px from the hull`);
     assert.ok(Math.abs(dodged.throttle) <= 1 && dodged.burst === undefined);
     assert.ok(Math.abs(dodged.aim) < 0.35, `${id} looked away from the enemy it can shoot`);
     const beside = clampCommand(factory({ id, name: id }).update(scene(id, [abreast])));
-    assert.ok(moving(beside), `${id} ignored a bullet alongside the hull`);
+    assert.ok(Math.abs(beside.turn) > 0.4 && Math.abs(beside.throttle) < 0.25, `${id} ignored a bullet alongside the hull`);
     const aimed = scene(id, [skim], 2.25);
     aimed.self = { ...aimed.self, turret: dodged.aim };
     const shot = clampCommand(script.update(aimed));
     assert.equal(shot.fire, true, `${id} refused to fire while stepping off a near bullet`);
   }
 
-  const leaving = { x: 400, y: 332, vx: 0, vy: -180, ownerId: 'claude', bounces: 0 };
+  const leaving = { x: 418, y: 350, vx: 180, vy: 0, ownerId: 'claude', bounces: 0 };
   const muzzle = clampCommand(createClaude({ id: 'claude', name: 'claude' }).update(scene('claude', [leaving])));
-  assert.ok(Math.abs(muzzle.turn) < 0.15 && Math.abs(muzzle.throttle) < 0.15, 'a shot leaving the muzzle is not a dodge');
+  assert.ok(Math.abs(muzzle.throttle) > 0.4, 'a shot leaving the muzzle does not cancel the kite');
 
   const doubao = createDoubao({ id: 'doubao', name: 'doubao' });
   doubao.update(scene('doubao', [skim], 2));
   const reacted = clampCommand(doubao.update(scene('doubao', [skim], 2.16)));
-  assert.ok(moving(reacted), 'doubao ignored the same nearby bullet after its reaction delay');
+  assert.ok(Math.abs(reacted.turn) > 0.4 && Math.abs(reacted.throttle) < 0.25, 'doubao ignored the same nearby bullet after its reaction delay');
 });
 
 test('doubao breaks the line instead of driving straight at gemini', () => {

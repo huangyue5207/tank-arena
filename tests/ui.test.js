@@ -125,17 +125,17 @@ test('the page exposes live speed controls and versions every module', () => {
   assert.match(html, /坦克速度/);
   assert.match(html, /子弹速度/);
   assert.match(html, /立刻生效/);
-  assert.match(html, /js\/main\.js\?v=26/);
-  assert.match(html, /css\/arena\.css\?v=26/);
+  assert.match(html, /js\/main\.js\?v=27/);
+  assert.match(html, /css\/arena\.css\?v=27/);
   const map = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
   assert.ok(map, 'an import map versions module URLs');
   const imports = JSON.parse(map[1]).imports;
   for (const file of fs.readdirSync(new URL('../js', import.meta.url))) {
     if (!file.endsWith('.js')) continue;
-    assert.equal(imports[`./js/${file}`], `./js/${file}?v=26`);
+    assert.equal(imports[`./js/${file}`], `./js/${file}?v=27`);
   }
   for (const file of fs.readdirSync(new URL('../js/scripts', import.meta.url))) {
-    assert.equal(imports[`./js/scripts/${file}`], `./js/scripts/${file}?v=26`);
+    assert.equal(imports[`./js/scripts/${file}`], `./js/scripts/${file}?v=27`);
   }
   assert.match(ui, /setMaxSpeed/);
   assert.match(ui, /setBulletSpeed/);

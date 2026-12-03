@@ -235,7 +235,8 @@ test('doubao keeps walking its plan for a beat before fighting a tank in view', 
   const beat = clampCommand(script.update(view({ self, others: [enemy], time: 2.3 })));
   const later = clampCommand(script.update(view({ self, others: [enemy], time: 2.7 })));
   assert.ok(first.turn > 0.5 && beat.turn > 0.5, 'doubao keeps heading for its next waypoint at first');
-  assert.ok(Math.abs(later.throttle) < 0.2, 'the fight is a stop to shoot, not a charge at the tank above');
+  assert.ok(Math.abs(later.throttle) > 0.4, 'the fight keeps moving instead of planting the hull');
+  assert.ok(!(later.turn < -0.4 && later.throttle > 0.4), 'moving does not drive up into the tank above');
   assert.ok(Math.abs(later.aim + Math.PI / 2) < 0.35, 'the turret still takes the enemy in view');
 });
 
@@ -251,13 +252,16 @@ test('deepseek keeps its distance instead of charging', () => {
   assert.ok(shot.throttle <= 0.05);
 
   const far = createDeepseek({ id: 'deepseek', name: 'deepseek' });
-  const held = clampCommand(far.update(view({
-    self: tank('deepseek', 200, 350, { heading: 0, turret: 0 }),
-    others: [tank('gpt', 760, 350)],
-    time: 1,
-  })));
-  assert.ok(Math.abs(held.throttle) < 0.2, 'a clear long shot is not a reason to close');
-  assert.ok(Math.abs(held.aim) < 0.2);
+  const ranged = tank('deepseek', 400, 350, { heading: 0, turret: 0 });
+  const enemy = tank('gpt', 740, 350);
+  const moving = clampCommand(far.update(view({ self: ranged, others: [enemy], time: 1 })));
+  assert.ok(Math.abs(moving.throttle) > 0.4, 'a good range is a moving shot, not a planted hull');
+  assert.ok(Math.abs(moving.turn) > 0.2, 'the slide is off the line into the enemy');
+  const linedUp = { ...ranged, turret: moving.aim };
+  const kiting = clampCommand(far.update(view({ self: linedUp, others: [enemy], time: 1.2 })));
+  assert.equal(kiting.fire, true, 'they still shoot while kiting');
+  assert.ok(Math.abs(kiting.throttle) > 0.4);
+  assert.ok(Math.abs(kiting.aim) < 0.25);
 });
 
 test('gpt leaves the top row through the lower corridor instead of the top wall', () => {

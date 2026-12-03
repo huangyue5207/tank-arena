@@ -500,35 +500,36 @@ function underFire(view) {
   ));
 }
 
+function lateralFromLine(self, target, point) {
+  return shotLineMiss(point, {
+    x: self.x,
+    y: self.y,
+    vx: target.x - self.x,
+    vy: target.y - self.y,
+  });
+}
+
 export function rangedPlan(view, target) {
   const self = view.self;
   const walls = view.map?.walls ?? [];
   const gap = distance(self, target);
-  const line = hasDirectLine(self, target, walls);
-  const incoming = underFire(view);
-  const exposed = exposure(view, self, [target.id]) >= 1;
-  if (line && gap >= TOO_CLOSE && gap <= shotRange() && !exposed && !incoming) {
-    return { target, hold: true, face: sideOnHeading(self, target) };
-  }
-
   const opening = gap < TOO_CLOSE;
+  const incoming = underFire(view);
+  const floor = opening ? gap + 50 : gap;
+  const ceil = opening ? gap + 240 : Math.min(shotRange() - 20, gap + 160);
   const spot = chooseSpot(view, (candidate) => {
     const travel = distance(self, candidate);
-    if (travel < 36 || travel > 520) return null;
+    if (travel < 64 || travel > 300) return null;
     const range = distance(candidate, target);
-    if (opening) {
-      if (range < gap + 60) return null;
-    } else if (range < 240 || range > 480) {
-      return null;
-    }
+    if (range < floor || range > ceil) return null;
+    if (!opening && lateralFromLine(self, target, candidate) < 48) return null;
     const sees = isSegmentClear(candidate, target, walls);
     if (!sees && !incoming) return null;
-    let value = travel * 0.45 + Math.abs(range - PREFERRED_RANGE) * 0.3;
-    value += exposure(view, candidate, [target.id]) * 240;
-    if (sees) value -= 90;
-    else value += 120;
-    if (candidate.room < 50) value -= 50;
-    if (candidate.room > 80) value += 35;
+    let value = travel * 0.35 + Math.abs(range - Math.max(PREFERRED_RANGE, Math.min(gap, PREFERRED_RANGE))) * 0.25;
+    value += exposure(view, candidate, [target.id]) * 220;
+    if (sees) value -= 70;
+    if (candidate.room < 50) value -= 40;
+    if (candidate.room > 90) value += 20;
     for (const bullet of view.bullets ?? []) {
       if (!bullet || distance(bullet, self) > shotRange()) continue;
       if (!isSegmentClear(bullet, candidate, walls)) value -= 70;
@@ -536,10 +537,18 @@ export function rangedPlan(view, target) {
     return value;
   });
   if (spot) return { target, goal: spot, retreat: opening };
-  if (line && gap >= TOO_CLOSE) {
-    return { target, hold: true, face: sideOnHeading(self, target) };
+  if (opening) {
+    return { target, goal: standOff(self, target, Math.max(gap + 90, PREFERRED_RANGE)), retreat: true };
   }
-  return { target, goal: standOff(self, target, PREFERRED_RANGE), retreat: opening };
+  const tangent = sideOnHeading(self, target);
+  return {
+    target,
+    goal: {
+      x: self.x + Math.cos(tangent) * 120,
+      y: self.y + Math.sin(tangent) * 120,
+    },
+    retreat: false,
+  };
 }
 
 export function engagePlan(view, target, { holdRange = 400, minRoom = 30 } = {}) {
@@ -592,7 +601,9 @@ export function decideCombat(view, mind, skill, plan = {}) {
   const self = view.self;
   const walls = view.map?.walls ?? [];
   const target = plan.target ?? null;
-  const action = target && samePoint(plan.goal, target) ? rangedPlan(view, target) : plan;
+  const action = target && (plan.hold || samePoint(plan.goal, target))
+    ? rangedPlan(view, target)
+    : plan;
   const intent = shotIntent(view, mind, skill, target, walls);
 
   let threats = collectThreats(self, view.bullets, walls, skill.threat, target?.id ?? null);
