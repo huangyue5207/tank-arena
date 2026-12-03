@@ -53,6 +53,31 @@ test('deepseek survives the opening of most early games', () => {
   assert.ok(survived >= 6, `survived ${survived}/8`);
 });
 
+test('a distant head-on bullet draws a long halt-then-strafe', () => {
+  const world = createWorld({
+    tanks: [
+      { id: 'claude', name: 'claude', color: '#43a047', x: 900, y: 350, heading: 0, turret: 0 },
+    ],
+    walls: getWalls(),
+  });
+  world.bullets.push({
+    id: 1, x: 500, y: 350, vx: 420, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
+  });
+  const runtime = createRuntime({ claude: createClaude });
+  for (let step = 0; step < 12; step += 1) {
+    stepWorld(world, stepScripts(runtime, world), TICK_DT);
+  }
+  const early = world.tanks[0];
+  assert.ok(Math.abs(early.x - 900) < 8, `opened by sliding along the shot to x=${early.x.toFixed(1)}`);
+  for (let step = 0; step < 84; step += 1) {
+    stepWorld(world, stepScripts(runtime, world), TICK_DT);
+  }
+  const claude = world.tanks[0];
+  const lateral = Math.abs(claude.y - 350);
+  assert.equal(claude.alive, true);
+  assert.ok(lateral > 140, `showcase sidestep only reached ${lateral.toFixed(1)}px`);
+});
+
 test('a head-on bullet produces a real halt before the hull keeps sliding', () => {
   const world = createWorld({
     tanks: [

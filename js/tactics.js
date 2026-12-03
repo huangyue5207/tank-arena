@@ -17,21 +17,24 @@ export function createDodgeMemory() {
   let resumeAt = 0;
   let lockedUntil = 0;
   return {
-    hold(now, nextDirection) {
+    hold(now, nextDirection, seconds = 1.65) {
       if (direction != null && now < until) return direction;
       direction = nextDirection;
-      until = now + 0.72;
-      resumeAt = until + 0.85;
-      lockedUntil = now + 0.28;
+      until = now + seconds;
+      resumeAt = until + 0.55;
+      lockedUntil = now + 0.9;
       return direction;
     },
     retarget(now, nextDirection) {
       if (direction != null && now < lockedUntil) return direction;
       direction = nextDirection;
-      until = now + 0.55;
-      resumeAt = until + 0.35;
-      lockedUntil = now + 0.28;
+      until = now + 1.65;
+      resumeAt = until + 0.7;
+      lockedUntil = now + 0.9;
       return direction;
+    },
+    canRetarget(now) {
+      return now >= lockedUntil;
     },
     direction() {
       return direction;
@@ -150,7 +153,7 @@ function approachTime(self, x, y, vx, vy, horizon) {
   const time = ((self.x - x) * vx + (self.y - y) * vy) / speed2;
   if (time <= 0.02 || time > horizon) return null;
   const miss = Math.hypot(self.x - (x + vx * time), self.y - (y + vy * time));
-  return miss <= 52 ? time : null;
+  return miss <= 78 ? time : null;
 }
 
 export function imminentThreat(self, bullets, walls) {
@@ -162,42 +165,50 @@ export function imminentThreat(self, bullets, walls) {
     const dx = self.x - bullet.x;
     const dy = self.y - bullet.y;
     const gap = Math.hypot(dx, dy);
-    const direct = approachTime(self, bullet.x, bullet.y, bullet.vx, bullet.vy, 1.25);
+    const direct = approachTime(self, bullet.x, bullet.y, bullet.vx, bullet.vy, 1.75);
     let bounced = null;
+    let bouncedVelocity = null;
     const reach = {
-      x: bullet.x + bullet.vx * 0.85,
-      y: bullet.y + bullet.vy * 0.85,
+      x: bullet.x + bullet.vx * 1.15,
+      y: bullet.y + bullet.vy * 1.15,
     };
     const hit = closestWallHit(bullet, reach, walls);
     if (hit && hit.t > 0.02 && hit.t < 0.98) {
       const reflected = reflectedVelocity(bullet.vx, bullet.vy, hit.wall);
-      bounced = approachTime(self, hit.x, hit.y, reflected.vx, reflected.vy, 0.9);
-      if (bounced != null) bounced += hit.t * 0.85;
+      bounced = approachTime(self, hit.x, hit.y, reflected.vx, reflected.vy, 1.2);
+      if (bounced != null) {
+        bounced += hit.t * 1.15;
+        bouncedVelocity = reflected;
+      }
     }
     const closing = dx * bullet.vx + dy * bullet.vy;
-    const veryClose = gap < 64;
-    const beside = gap < 100 && closing > 0;
-    const time = [direct, bounced].filter((value) => value != null).sort((a, b) => a - b)[0];
+    const veryClose = gap < 140;
+    const beside = gap < 190 && closing > 0;
+    const useBounce = bounced != null && (direct == null || bounced < direct);
+    const time = useBounce ? bounced : direct;
     if (!veryClose && !beside && time == null) continue;
+    const velocity = useBounce ? bouncedVelocity : { vx: bullet.vx, vy: bullet.vy };
     const urgency = time ?? gap / speed;
-    if (!best || urgency < best.urgency) best = { bullet, urgency };
+    if (!best || urgency < best.urgency) {
+      best = { bullet, urgency, vx: velocity.vx, vy: velocity.vy };
+    }
   }
   return best;
 }
 
-function sidestepScore(self, direction, walls) {
-  let best = -1;
-  for (const travel of [36, 78]) {
+function clearReach(self, direction, walls) {
+  let reach = 0;
+  for (const travel of [100, 180, 260]) {
     const probe = {
       x: self.x + Math.cos(direction) * travel,
       y: self.y + Math.sin(direction) * travel,
     };
-    if (probe.x < 60 || probe.x > 1140 || probe.y < 108 || probe.y > 592) continue;
-    if (probe.x > 980 && probe.y < 210) continue;
-    if (!isSegmentClear(self, probe, walls)) continue;
-    best = Math.max(best, travel / 78);
+    if (probe.x < 36 || probe.x > 1164 || probe.y < 72 || probe.y > 628) break;
+    if (probe.x > 1000 && probe.y < 190) break;
+    if (!isSegmentClear(self, probe, walls)) break;
+    reach = travel;
   }
-  return best;
+  return reach;
 }
 
 function holdBelowCeiling(self, command) {
@@ -235,32 +246,45 @@ function visibleEnemy(self, tanks, walls, range) {
   return best;
 }
 
-function evadeCommand(self, direction, enemy, hazard) {
+function evadeCommand(self, direction, enemy) {
   const error = Math.abs(normalizeAngle(direction - self.heading));
-  let throttle = error > 0.55 ? 0 : 1;
-  if (hazard && error > 0.4) {
-    const toward = Math.cos(self.heading) * (hazard.x - self.x) + Math.sin(self.heading) * (hazard.y - self.y);
-    const gap = Math.hypot(hazard.x - self.x, hazard.y - self.y);
-    if (gap < 100 && toward > 36) throttle = 0;
-  }
   const movement = driveToward(
     self,
     {
-      x: self.x + Math.cos(direction) * 96,
-      y: self.y + Math.sin(direction) * 96,
+      x: self.x + Math.cos(direction) * 260,
+      y: self.y + Math.sin(direction) * 260,
     },
-    throttle,
-    0.28,
+    error > 0.32 ? 0 : 1,
+    0.1,
   );
-  return holdBelowCeiling(self, {
+  return {
     ...movement,
     aim: enemy ? angleTo(self.x, self.y, enemy.x, enemy.y) : self.turret,
     fire: false,
-  });
+  };
 }
 
-function closesOn(self, point, direction) {
-  return Math.cos(direction) * (point.x - self.x) + Math.sin(direction) * (point.y - self.y) > 18;
+function stillClosing(self, shot, direction) {
+  const speed = Math.hypot(shot.vx, shot.vy) || 1;
+  const flight = Math.min(0.7, Math.hypot(self.x - shot.x, self.y - shot.y) / speed);
+  const future = { x: shot.x + shot.vx * flight, y: shot.y + shot.vy * flight };
+  const step = 90;
+  const next = {
+    x: self.x + Math.cos(direction) * step,
+    y: self.y + Math.sin(direction) * step,
+  };
+  const nowMiss = Math.hypot(self.x - future.x, self.y - future.y);
+  const nextMiss = Math.hypot(next.x - future.x, next.y - future.y);
+  return nextMiss + 24 < nowMiss;
+}
+
+function oppositeDirection(bullet, direction) {
+  const angle = Math.atan2(bullet.vy, bullet.vx);
+  const plus = angle + Math.PI / 2;
+  const minus = angle - Math.PI / 2;
+  return Math.abs(normalizeAngle(direction - plus)) < Math.abs(normalizeAngle(direction - minus))
+    ? minus
+    : plus;
 }
 
 function dodgeDirection(self, bullet, walls) {
@@ -268,11 +292,13 @@ function dodgeDirection(self, bullet, walls) {
   const sides = [angle + Math.PI / 2, angle - Math.PI / 2]
     .map((direction) => ({
       direction,
-      score: sidestepScore(self, direction, walls),
+      reach: clearReach(self, direction, walls),
       away: -(Math.cos(direction) * (bullet.x - self.x) + Math.sin(direction) * (bullet.y - self.y)),
     }))
-    .sort((a, b) => (b.away - a.away) || (b.score - a.score));
-  return (sides.find((side) => side.score > 0 && side.away > 0) || sides.find((side) => side.score > 0) || sides[0]).direction;
+    .sort((a, b) => (b.away - a.away) || (b.reach - a.reach));
+  const leaving = sides.find((side) => side.reach >= 80 && side.away >= 0);
+  const longest = [...sides].sort((a, b) => b.reach - a.reach)[0];
+  return (leaving || longest).direction;
 }
 
 export function decideCombat(view, config) {
@@ -281,17 +307,21 @@ export function decideCombat(view, config) {
   const enemy = nearestEnemy(view);
   const threat = imminentThreat(self, view.bullets, walls);
   if (threat && config.dodge) {
-    const fresh = dodgeDirection(self, threat.bullet, walls);
+    const shot = { ...threat.bullet, vx: threat.vx, vy: threat.vy };
+    const fresh = dodgeDirection(self, shot, walls);
     const current = config.dodge.breaking(view.time) ? config.dodge.direction() : null;
-    const direction = current && !closesOn(self, threat.bullet, current)
-      ? current
-      : config.dodge.retarget(view.time, fresh);
+    let direction = current;
+    if (!current || (stillClosing(self, shot, current) && config.dodge.canRetarget(view.time))) {
+      const flipped = current ? oppositeDirection(shot, current) : fresh;
+      const choice = current && clearReach(self, flipped, walls) >= 80 ? flipped : fresh;
+      direction = config.dodge.retarget(view.time, choice);
+    }
     trackAim(view, config, enemy, walls);
-    return evadeCommand(self, direction, enemy, threat.bullet);
+    return evadeCommand(self, direction, enemy);
   }
   if (config.dodge?.breaking(view.time)) {
     trackAim(view, config, enemy, walls);
-    return evadeCommand(self, config.dodge.direction(), enemy, null);
+    return evadeCommand(self, config.dodge.direction(), enemy);
   }
 
   const living = view.tanks.filter((tank) => tank.id !== self.id && tank.alive).length;
@@ -313,7 +343,7 @@ export function decideCombat(view, config) {
       self,
       { x: watcher.x, y: watcher.y, vx: Math.cos(incoming), vy: Math.sin(incoming) },
       walls,
-    ));
+    ), 0.8);
     trackAim(view, config, watcher, walls);
     return evadeCommand(self, direction, watcher);
   }
@@ -332,7 +362,7 @@ export function decideCombat(view, config) {
       self,
       { x: enemy.x, y: enemy.y, vx: Math.cos(incoming), vy: Math.sin(incoming) },
       walls,
-    ));
+    ), 0.8);
     trackAim(view, config, enemy, walls);
     return evadeCommand(self, direction, enemy);
   }
