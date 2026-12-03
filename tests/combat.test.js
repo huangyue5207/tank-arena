@@ -97,7 +97,7 @@ test('a distant head-on bullet is a small weave, not a speed burst', () => {
     walls: getWalls(),
   });
   world.bullets.push({
-    id: 1, x: 500, y: 350, vx: 420, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
+    id: 1, x: 500, y: 350, vx: 360, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
   });
   const runtime = createRuntime({ claude: createClaude });
   let peak = 0;
@@ -121,7 +121,7 @@ test('a long corridor dodge stays at cruise speed', () => {
     walls: getWalls(),
   });
   world.bullets.push({
-    id: 1, x: 220, y: 360, vx: 0, vy: -420, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
+    id: 1, x: 220, y: 360, vx: 0, vy: -360, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
   });
   const runtime = createRuntime({ claude: createClaude });
   let peak = 0;
@@ -150,8 +150,8 @@ test('several incoming bullets are cleared by one small cruise-speed weave', () 
     walls: getWalls(),
   });
   world.bullets.push(
-    { id: 1, x: 400, y: 80, vx: 0, vy: 420, bounces: 0, ownerId: 'gpt', age: 0, alive: true },
-    { id: 2, x: 400, y: 620, vx: 0, vy: -420, bounces: 0, ownerId: 'gemini', age: 0, alive: true },
+    { id: 1, x: 400, y: 80, vx: 0, vy: 360, bounces: 0, ownerId: 'gpt', age: 0, alive: true },
+    { id: 2, x: 400, y: 620, vx: 0, vy: -360, bounces: 0, ownerId: 'gemini', age: 0, alive: true },
   );
   const runtime = createRuntime({ claude: createClaude });
   let peak = 0;
@@ -196,7 +196,7 @@ test('a head-on bullet is slipped at cruise speed instead of a halt-and-dash', (
     walls: getWalls(),
   });
   world.bullets.push({
-    id: 1, x: 180, y: 350, vx: 420, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
+    id: 1, x: 180, y: 350, vx: 360, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
   });
   const runtime = createRuntime({ claude: createClaude, gpt: createGpt });
   let peak = 0;

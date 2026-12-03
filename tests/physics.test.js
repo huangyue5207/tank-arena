@@ -30,9 +30,9 @@ test('physics constants match the locked spec', () => {
   assert.equal(WORLD_HEIGHT, 700);
   assert.equal(TANK_RADIUS, 14);
   assert.equal(BULLET_RADIUS, 3.5);
-  assert.equal(MAX_SPEED, 140);
+  assert.equal(MAX_SPEED, 120);
   assert.equal(TURN_RATE, 3.2);
-  assert.equal(BULLET_SPEED, 420);
+  assert.equal(BULLET_SPEED, 360);
   assert.equal(FIRE_COOLDOWN, 0.45);
   assert.equal(MAX_RICOCHETS, 8);
   assert.equal(BULLET_MAX_LIFE, 4.0);
@@ -71,9 +71,9 @@ test('throttle 1 at heading 0 moves +x at MAX_SPEED', () => {
     cooldown: 0, alive: true, kills: 0, speed: 0,
   };
   applyTankCommand(tank, { turn: 0, throttle: 1, fire: false }, 1);
-  assert.ok(Math.abs(tank.x - 140) < 1e-6);
+  assert.ok(Math.abs(tank.x - 120) < 1e-6);
   assert.ok(Math.abs(tank.y - 0) < 1e-6);
-  assert.ok(Math.abs(tank.speed - 140) < 1e-6);
+  assert.ok(Math.abs(tank.speed - 120) < 1e-6);
 });
 
 test('a burst flag does not move a tank faster than cruise', () => {
@@ -83,8 +83,8 @@ test('a burst flag does not move a tank faster than cruise', () => {
     cooldown: 0, alive: true, kills: 0, speed: 0,
   };
   applyTankCommand(tank, { turn: 0, throttle: 1, fire: false, burst: true, snap: Math.PI / 2 }, 1);
-  assert.equal(MAX_SPEED, 140);
-  assert.ok(Math.abs(tank.x - 140) < 1e-6, `burst moved x to ${tank.x}`);
+  assert.equal(MAX_SPEED, 120);
+  assert.ok(Math.abs(tank.x - 120) < 1e-6, `burst moved x to ${tank.x}`);
   assert.ok(Math.abs(tank.y) < 1e-6, 'snap must not retarget the hull');
   assert.ok(tank.speed <= MAX_SPEED + 1e-6);
 });
@@ -100,8 +100,8 @@ test('stepWorld ignores burst and snap and stays at cruise speed', () => {
     }, TICK_DT);
   }
   const tank = world.tanks[0];
-  assert.equal(MAX_SPEED, 140);
-  assert.ok(Math.abs(tank.y - 440) < 1, `integrator moved y by ${tank.y - 300}px`);
+  assert.equal(MAX_SPEED, 120);
+  assert.ok(Math.abs(tank.y - (300 + MAX_SPEED)) < 1, `integrator moved y by ${tank.y - 300}px`);
   assert.ok(Math.abs(tank.x - 200) < 1);
   assert.ok(tank.speed <= MAX_SPEED + 1);
 });
@@ -114,7 +114,7 @@ test('heading PI/2 moves +y (clockwise, y-down)', () => {
   };
   applyTankCommand(tank, { turn: 0, throttle: 1, fire: false }, 1);
   assert.ok(Math.abs(tank.x - 0) < 1e-6);
-  assert.ok(Math.abs(tank.y - 140) < 1e-6);
+  assert.ok(Math.abs(tank.y - 120) < 1e-6);
 });
 
 test('turn 1 rotates clockwise at TURN_RATE', () => {
@@ -136,7 +136,7 @@ test('turn and throttle are clamped to -1..1', () => {
   };
   applyTankCommand(tank, { turn: 8, throttle: -5, fire: false }, 1);
   assert.ok(Math.abs(tank.heading - 3.2) < 1e-6);
-  assert.ok(Math.abs(tank.x - (-140)) < 1e-6);
+  assert.ok(Math.abs(tank.x - (-120)) < 1e-6);
 });
 
 test('aim sets turret immediately; omitted aim leaves turret unchanged', () => {
