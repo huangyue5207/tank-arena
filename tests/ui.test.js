@@ -66,7 +66,7 @@ test('renderWorld paints a white field, walls, living tanks and bullets but skip
   assert.ok(ctx.calls.some((c) => c[0] === 'lineTo' && c[1] === 1200 && c[2] === 50));
   assert.ok(ctx.calls.some((c) => c[0] === 'fillText' && String(c[1]) === 'gpt'));
   assert.ok(!ctx.calls.some((c) => c[0] === 'fillText' && String(c[1]) === 'claude'));
-  assert.ok(ctx.calls.some((c) => c[0] === 'arc' && c[1] === 200 && c[2] === 200));
+  assert.ok(ctx.calls.some((c) => c[0] === 'arc' && c[1] === 200 && c[2] === 200 && c[3] === 2.5));
 });
 
 test('bullets are tinted with their owner color', () => {

@@ -1,13 +1,13 @@
 export const WORLD_WIDTH = 1200;
 export const WORLD_HEIGHT = 700;
 export const TANK_RADIUS = 14;
-export const BULLET_RADIUS = 3.5;
+export const BULLET_RADIUS = 2.5;
 export const MAX_SPEED = 120;
 export const TURN_RATE = 3.2;
 export const BULLET_SPEED = 360;
 export const FIRE_COOLDOWN = 0.45;
 export const MAX_RICOCHETS = 8;
-export const BULLET_MAX_LIFE = 4.0;
+export const BULLET_MAX_LIFE = 3.0;
 export const TICK_DT = 1 / 60;
 export const STATIONARY_THRESHOLD = 8;
 export const MATCH_TIME_CAP = 180;

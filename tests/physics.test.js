@@ -29,13 +29,13 @@ test('physics constants match the locked spec', () => {
   assert.equal(WORLD_WIDTH, 1200);
   assert.equal(WORLD_HEIGHT, 700);
   assert.equal(TANK_RADIUS, 14);
-  assert.equal(BULLET_RADIUS, 3.5);
+  assert.equal(BULLET_RADIUS, 2.5);
   assert.equal(MAX_SPEED, 120);
   assert.equal(TURN_RATE, 3.2);
   assert.equal(BULLET_SPEED, 360);
   assert.equal(FIRE_COOLDOWN, 0.45);
   assert.equal(MAX_RICOCHETS, 8);
-  assert.equal(BULLET_MAX_LIFE, 4.0);
+  assert.equal(BULLET_MAX_LIFE, 3.0);
   assert.equal(TICK_DT, 1 / 60);
   assert.equal(STATIONARY_THRESHOLD, 8);
   assert.equal(MATCH_TIME_CAP, 180);
