@@ -384,13 +384,32 @@ test('speed controls change live movement and new bullets, then reject unsafe va
   }
 });
 
-test('a tank cannot be killed by its own bullet, even after a bounce', () => {
+test('a fresh muzzle shot clears the hull and does not kill the shooter', () => {
+  const world = createWorld({
+    tanks: [{ id: 'gpt', name: 'gpt', color: '#e53935', x: 200, y: 200, heading: 0, turret: 0 }],
+    walls: [],
+  });
+  const bullet = spawnBullet(world, world.tanks[0]);
+  const gap = Math.hypot(bullet.x - 200, bullet.y - 200);
+  assert.ok(gap > TANK_RADIUS + BULLET_RADIUS);
+  stepBullets(world, TICK_DT);
+  assert.equal(world.tanks[0].alive, true);
+  assert.equal(world.tanks[0].kills, 0);
+});
+
+test('a tank dies when its own bullet comes back into it', () => {
   const world = createWorld({
     tanks: [{ id: 'gpt', name: 'gpt', color: '#e53935', x: 50, y: 50 }],
-    walls: [{ x1: 80, y1: 0, x2: 80, y2: 100 }],
+    walls: [],
   });
-  world.tanks[0].turret = 0;
-  spawnBullet(world, world.tanks[0]);
-  for (let i = 0; i < 60; i += 1) stepBullets(world, TICK_DT);
-  assert.equal(world.tanks[0].alive, true);
+  world.bullets.push({
+    id: 1, x: 66, y: 50, vx: -BULLET_SPEED, vy: 0,
+    bounces: 1, ownerId: 'gpt', age: 0.2, alive: true,
+  });
+  const events = stepBullets(world, TICK_DT);
+  assert.equal(world.tanks[0].alive, false);
+  assert.equal(world.tanks[0].kills, 0);
+  assert.equal(world.bullets.length, 0);
+  assert.equal(events[0].killerId, 'gpt');
+  assert.equal(events[0].victimId, 'gpt');
 });

@@ -24,10 +24,9 @@ export function renderWorld(ctx, world) {
     ctx.stroke();
   }
 
-  const colorByOwner = new Map(world.tanks.map((tank) => [tank.id, tank.color]));
   for (const b of world.bullets) {
     if (b.alive === false) continue;
-    ctx.fillStyle = colorByOwner.get(b.ownerId) ?? '#111111';
+    ctx.fillStyle = '#111111';
     ctx.beginPath();
     ctx.arc(b.x, b.y, BULLET_RADIUS, 0, Math.PI * 2);
     ctx.fill();

@@ -222,12 +222,12 @@ export function stepBullets(world, dt) {
     }
     if (!bullet.alive) continue;
     for (const tank of world.tanks) {
-      if (!tank.alive || tank.id === bullet.ownerId) continue;
+      if (!tank.alive) continue;
       if (Math.hypot(tank.x - bullet.x, tank.y - bullet.y) < TANK_RADIUS + BULLET_RADIUS) {
         tank.alive = false;
         bullet.alive = false;
         const killer = world.tanks.find((t) => t.id === bullet.ownerId);
-        if (killer) killer.kills += 1;
+        if (killer && killer.id !== tank.id) killer.kills += 1;
         events.push({
           type: 'kill',
           time: world.time,

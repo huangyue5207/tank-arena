@@ -296,8 +296,9 @@ function shotLineMiss(point, shot) {
 export function collectThreats(self, bullets, walls, window, focusId = null) {
   const threats = [];
   for (const bullet of bullets ?? []) {
-    if (!bullet || bullet.ownerId === self.id) continue;
-    const sideline = window.sideline != null && focusId != null && bullet.ownerId !== focusId;
+    if (!bullet) continue;
+    const own = bullet.ownerId === self.id;
+    const sideline = !own && window.sideline != null && focusId != null && bullet.ownerId !== focusId;
     const horizon = sideline ? Math.min(window.horizon, window.sideline) : window.horizon;
     const direct = approachTime(self, bullet.x, bullet.y, bullet.vx, bullet.vy, horizon);
     if (direct != null && shotLineMiss(self, bullet) < window.width) {

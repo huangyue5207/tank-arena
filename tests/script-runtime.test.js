@@ -257,6 +257,23 @@ test('claude does not fire a clear shot during the opening instant', () => {
   assert.equal(script.update(view).fire, true);
 });
 
+test('claude weaves off its own returning bullet without a speed burst', () => {
+  const script = createClaude({ id: 'claude', name: 'claude' });
+  const self = { id: 'claude', x: 300, y: 350, heading: 0, turret: 0, cooldown: 0, alive: true };
+  const view = baseView({
+    time: 2,
+    self,
+    tanks: [self, { id: 'gpt', x: 520, y: 350, heading: 0, turret: 0, alive: true }],
+    bullets: [{ x: 246, y: 350, vx: 240, vy: 0, ownerId: 'claude', bounces: 1 }],
+    map: { width: 1200, height: 700, walls: [] },
+  });
+  const cmd = clampCommand(script.update(view));
+  assert.equal(cmd.burst, undefined);
+  assert.ok(Math.abs(cmd.throttle) <= 1);
+  assert.ok(Math.abs(cmd.turn) > 0.5, 'an own bullet on the hull axis turns the tank before it drives off the line');
+  assert.ok(Math.abs(cmd.throttle) < 0.2, 'the dodge stays on the tread axis at cruise, without a dash');
+});
+
 test('claude halts and turns off a head-on bullet instead of driving into it', () => {
   const script = createClaude({ id: 'claude', name: 'claude' });
   const self = { id: 'claude', x: 300, y: 350, heading: 0, turret: 0, cooldown: 0, alive: true };

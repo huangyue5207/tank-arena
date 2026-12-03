@@ -70,14 +70,18 @@ test('renderWorld paints a white field, walls, living tanks and bullets but skip
   assert.ok(ctx.calls.some((c) => c[0] === 'arc' && c[1] === 200 && c[2] === 200 && c[3] === 2));
 });
 
-test('bullets are tinted with their owner color', () => {
+test('bullets share one neutral color instead of the owner tint', () => {
   const world = createWorld({
-    tanks: [{ id: 'gpt', name: 'gpt', color: '#e53935', x: 180, y: 110 }],
+    tanks: [
+      { id: 'gpt', name: 'gpt', color: '#e53935', x: 180, y: 110 },
+      { id: 'claude', name: 'claude', color: '#43a047', x: 300, y: 110 },
+    ],
     walls: [],
   });
-  world.bullets.push({
-    id: 1, x: 200, y: 200, vx: 0, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
-  });
+  world.bullets.push(
+    { id: 1, x: 200, y: 200, vx: 0, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true },
+    { id: 2, x: 240, y: 200, vx: 0, vy: 0, bounces: 0, ownerId: 'claude', age: 0, alive: true },
+  );
   const ctx = mockCtx();
   const fills = [];
   ctx.fill = () => {
@@ -86,7 +90,9 @@ test('bullets are tinted with their owner color', () => {
     ctx.calls.push(['fill']);
   };
   renderWorld(ctx, world);
-  assert.ok(fills.some((fill) => fill.arc?.[1] === 200 && fill.style === '#e53935'));
+  const bulletFills = fills.filter((fill) => fill.arc?.[1] === 200 || fill.arc?.[1] === 240);
+  assert.equal(bulletFills.length, 2);
+  assert.ok(bulletFills.every((fill) => fill.style === '#111111'));
 });
 
 test('renderWorld draws a square hull with treads and a separate turret', () => {
@@ -119,17 +125,17 @@ test('the page exposes live speed controls and versions every module', () => {
   assert.match(html, /坦克速度/);
   assert.match(html, /子弹速度/);
   assert.match(html, /立刻生效/);
-  assert.match(html, /js\/main\.js\?v=19/);
-  assert.match(html, /css\/arena\.css\?v=19/);
+  assert.match(html, /js\/main\.js\?v=20/);
+  assert.match(html, /css\/arena\.css\?v=20/);
   const map = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
   assert.ok(map, 'an import map versions module URLs');
   const imports = JSON.parse(map[1]).imports;
   for (const file of fs.readdirSync(new URL('../js', import.meta.url))) {
     if (!file.endsWith('.js')) continue;
-    assert.equal(imports[`./js/${file}`], `./js/${file}?v=19`);
+    assert.equal(imports[`./js/${file}`], `./js/${file}?v=20`);
   }
   for (const file of fs.readdirSync(new URL('../js/scripts', import.meta.url))) {
-    assert.equal(imports[`./js/scripts/${file}`], `./js/scripts/${file}?v=19`);
+    assert.equal(imports[`./js/scripts/${file}`], `./js/scripts/${file}?v=20`);
   }
   assert.match(ui, /setMaxSpeed/);
   assert.match(ui, /setBulletSpeed/);
