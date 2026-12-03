@@ -236,6 +236,47 @@ html, body {
   justify-self: center;
   font-size: 13px;
 }
+#tuning {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  justify-content: center;
+  align-items: center;
+  margin-top: 12px;
+}
+.tune {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.tune-label { font-weight: 700; }
+.tune-value {
+  min-width: 3.2em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.tune-unit, .tune-note { color: #666; }
+.tune-note {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+}
+#tuning button {
+  border: 1px solid #ccc;
+  background: #fafafa;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 4px;
+}
+#tuning button:hover { background: #eee; border-color: #999; }
+#tuning button:disabled { opacity: 0.35; cursor: default; background: #fafafa; }
 #controls {
   display: flex;
   flex-wrap: wrap;

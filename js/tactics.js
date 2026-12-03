@@ -14,7 +14,9 @@ import { BULLET_SPEED, BULLET_MAX_LIFE, MAX_SPEED } from './physics.js';
 
 export const OPENING_FIRE_DELAY = 0.12;
 const HIT_RADIUS = 16;
-const SHOT_RANGE = BULLET_SPEED * BULLET_MAX_LIFE;
+function shotRange() {
+  return BULLET_SPEED * BULLET_MAX_LIFE;
+}
 
 export function createDodgeMemory() {
   let direction = null;
@@ -143,7 +145,7 @@ export function exposure(view, point, ignore = []) {
   let risk = 0;
   for (const tank of livingEnemies(view)) {
     if (ignore.includes(tank.id)) continue;
-    if (distance(tank, point) > SHOT_RANGE) continue;
+    if (distance(tank, point) > shotRange()) continue;
     if (!isSegmentClear(tank, point, walls)) continue;
     risk += turretOn(tank, point, 0.45) ? 1.5 : 1;
   }
@@ -154,7 +156,7 @@ export function isEngaged(view, tank) {
   const walls = view.map?.walls ?? [];
   for (const other of view.tanks) {
     if (!other.alive || other.id === tank.id || other.id === view.self.id) continue;
-    if (distance(other, tank) > SHOT_RANGE) continue;
+    if (distance(other, tank) > shotRange()) continue;
     if (!isSegmentClear(other, tank, walls)) continue;
     if (turretOn(tank, other, 0.4) || turretOn(other, tank, 0.4)) return true;
   }

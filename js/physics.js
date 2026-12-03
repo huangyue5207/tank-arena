@@ -2,9 +2,35 @@ export const WORLD_WIDTH = 1200;
 export const WORLD_HEIGHT = 700;
 export const TANK_RADIUS = 14;
 export const BULLET_RADIUS = 2.0;
-export const MAX_SPEED = 120;
+export const DEFAULT_MAX_SPEED = 120;
+export const DEFAULT_BULLET_SPEED = 250;
+export const MAX_SPEED_MIN = 40;
+export const MAX_SPEED_MAX = 240;
+export const MAX_SPEED_STEP = 10;
+export const BULLET_SPEED_MIN = 80;
+export const BULLET_SPEED_MAX = 480;
+export const BULLET_SPEED_STEP = 10;
+export let MAX_SPEED = DEFAULT_MAX_SPEED;
 export const TURN_RATE = 3.2;
-export const BULLET_SPEED = 250;
+export let BULLET_SPEED = DEFAULT_BULLET_SPEED;
+
+function snapSpeed(value, min, max, step, current) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return current;
+  const snapped = Math.round(number / step) * step;
+  return Math.min(max, Math.max(min, snapped));
+}
+
+export function setMaxSpeed(value) {
+  MAX_SPEED = snapSpeed(value, MAX_SPEED_MIN, MAX_SPEED_MAX, MAX_SPEED_STEP, MAX_SPEED);
+  return MAX_SPEED;
+}
+
+export function setBulletSpeed(value) {
+  BULLET_SPEED = snapSpeed(value, BULLET_SPEED_MIN, BULLET_SPEED_MAX, BULLET_SPEED_STEP, BULLET_SPEED);
+  return BULLET_SPEED;
+}
+
 export const FIRE_COOLDOWN = 0.45;
 export const MAX_RICOCHETS = 8;
 export const BULLET_MAX_LIFE = 1.5;

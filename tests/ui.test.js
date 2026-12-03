@@ -113,6 +113,30 @@ test('HUD tank icons use layered sprites with dark treads and no clip-path polyg
   assert.match(css, /--tank-dark/);
 });
 
+test('the page exposes live speed controls and versions every module', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const ui = fs.readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
+  assert.match(html, /坦克速度/);
+  assert.match(html, /子弹速度/);
+  assert.match(html, /立刻生效/);
+  assert.match(html, /js\/main\.js\?v=17/);
+  assert.match(html, /css\/arena\.css\?v=17/);
+  const map = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
+  assert.ok(map, 'an import map versions module URLs');
+  const imports = JSON.parse(map[1]).imports;
+  for (const file of fs.readdirSync(new URL('../js', import.meta.url))) {
+    if (!file.endsWith('.js')) continue;
+    assert.equal(imports[`./js/${file}`], `./js/${file}?v=17`);
+  }
+  for (const file of fs.readdirSync(new URL('../js/scripts', import.meta.url))) {
+    assert.equal(imports[`./js/scripts/${file}`], `./js/scripts/${file}?v=17`);
+  }
+  assert.match(ui, /setMaxSpeed/);
+  assert.match(ui, /setBulletSpeed/);
+  assert.match(ui, /#tune-tank/);
+  assert.match(ui, /#tune-bullet/);
+});
+
 test('series totals place the tank icon beside the points', () => {
   const css = fs.readFileSync(new URL('../css/arena.css', import.meta.url), 'utf8');
   assert.match(css, /\.series-tank\s*\{[\s\S]*grid-template-columns:\s*22px\s+42px/);

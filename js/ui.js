@@ -2,6 +2,18 @@ import { formatTimer } from './stats.js';
 import { formatPoints, seriesRangeLabel } from './scoring.js';
 import { TANK_DEFS } from './map.js';
 import { togglePause, setSpeed, startSeries, skipToNextGame } from './game.js';
+import {
+  BULLET_SPEED,
+  BULLET_SPEED_MAX,
+  BULLET_SPEED_MIN,
+  BULLET_SPEED_STEP,
+  MAX_SPEED,
+  MAX_SPEED_MAX,
+  MAX_SPEED_MIN,
+  MAX_SPEED_STEP,
+  setBulletSpeed,
+  setMaxSpeed,
+} from './physics.js';
 
 export function formatHeader(gameIndex, seriesLength) {
   return `OLD RULES  Free-for-all  game ${gameIndex}/${seriesLength}`;
@@ -9,6 +21,27 @@ export function formatHeader(gameIndex, seriesLength) {
 
 export function formatKillBadge(kills) {
   return `K${kills}`;
+}
+
+function bindSpeedTune(box, { get, set, min, max, step }) {
+  const value = box.querySelector('.tune-value');
+  const down = box.querySelector('[data-dir="-1"]');
+  const up = box.querySelector('[data-dir="1"]');
+  const refresh = () => {
+    const current = get();
+    value.textContent = String(current);
+    down.disabled = current <= min;
+    up.disabled = current >= max;
+  };
+  down.addEventListener('click', () => {
+    set(get() - step);
+    refresh();
+  });
+  up.addEventListener('click', () => {
+    set(get() + step);
+    refresh();
+  });
+  refresh();
 }
 
 function flashLabel(amount) {
@@ -31,6 +64,21 @@ export function mountUI(root, game) {
     2: root.querySelector('#btn-speed-2'),
     4: root.querySelector('#btn-speed-4'),
   };
+
+  bindSpeedTune(root.querySelector('#tune-tank'), {
+    get: () => MAX_SPEED,
+    set: setMaxSpeed,
+    min: MAX_SPEED_MIN,
+    max: MAX_SPEED_MAX,
+    step: MAX_SPEED_STEP,
+  });
+  bindSpeedTune(root.querySelector('#tune-bullet'), {
+    get: () => BULLET_SPEED,
+    set: setBulletSpeed,
+    min: BULLET_SPEED_MIN,
+    max: BULLET_SPEED_MAX,
+    step: BULLET_SPEED_STEP,
+  });
 
   btnPause.addEventListener('click', () => togglePause(game));
   speedButtons[1].addEventListener('click', () => setSpeed(game, 1));

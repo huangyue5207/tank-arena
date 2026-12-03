@@ -4,7 +4,29 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TANK ARENA</title>
-  <link rel="stylesheet" href="css/arena.css" />
+  <link rel="stylesheet" href="css/arena.css?v=17" />
+  <script type="importmap">
+  {
+    "imports": {
+      "./js/main.js": "./js/main.js?v=17",
+      "./js/game.js": "./js/game.js?v=17",
+      "./js/physics.js": "./js/physics.js?v=17",
+      "./js/render.js": "./js/render.js?v=17",
+      "./js/ui.js": "./js/ui.js?v=17",
+      "./js/map.js": "./js/map.js?v=17",
+      "./js/navigation.js": "./js/navigation.js?v=17",
+      "./js/tactics.js": "./js/tactics.js?v=17",
+      "./js/scoring.js": "./js/scoring.js?v=17",
+      "./js/stats.js": "./js/stats.js?v=17",
+      "./js/script-runtime.js": "./js/script-runtime.js?v=17",
+      "./js/scripts/gpt.js": "./js/scripts/gpt.js?v=17",
+      "./js/scripts/claude.js": "./js/scripts/claude.js?v=17",
+      "./js/scripts/deepseek.js": "./js/scripts/deepseek.js?v=17",
+      "./js/scripts/doubao.js": "./js/scripts/doubao.js?v=17",
+      "./js/scripts/gemini.js": "./js/scripts/gemini.js?v=17"
+    }
+  }
+  </script>
 </head>
 <body>
   <div id="app">
@@ -42,6 +64,23 @@
       <div class="series-tank" data-id="doubao"><span class="series-icon"></span><span class="series-points">0</span><span class="series-name">doubao</span></div>
       <div class="series-tank" data-id="gemini"><span class="series-icon"></span><span class="series-points">0</span><span class="series-name">gemini</span></div>
     </footer>
+    <div id="tuning">
+      <div class="tune" id="tune-tank">
+        <span class="tune-label">坦克速度</span>
+        <button type="button" data-dir="-1" aria-label="降低坦克速度">−</button>
+        <span class="tune-value">120</span>
+        <button type="button" data-dir="1" aria-label="提高坦克速度">+</button>
+        <span class="tune-unit">px/s</span>
+      </div>
+      <div class="tune" id="tune-bullet">
+        <span class="tune-label">子弹速度</span>
+        <button type="button" data-dir="-1" aria-label="降低子弹速度">−</button>
+        <span class="tune-value">250</span>
+        <button type="button" data-dir="1" aria-label="提高子弹速度">+</button>
+        <span class="tune-unit">px/s</span>
+      </div>
+      <p class="tune-note">立刻生效。已经飞出的子弹保持原来的速度。</p>
+    </div>
     <div id="controls">
       <button type="button" id="btn-pause">暂停</button>
       <button type="button" id="btn-speed-1" class="active">1x</button>
@@ -51,6 +90,6 @@
       <button type="button" id="btn-skip">跳过本局</button>
     </div>
   </div>
-  <script type="module" src="js/main.js?v=16"></script>
+  <script type="module" src="js/main.js?v=17"></script>
 </body>
 </html>

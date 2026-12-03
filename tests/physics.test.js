@@ -8,6 +8,14 @@ import {
   MAX_SPEED,
   TURN_RATE,
   BULLET_SPEED,
+  DEFAULT_MAX_SPEED,
+  DEFAULT_BULLET_SPEED,
+  MAX_SPEED_MIN,
+  MAX_SPEED_MAX,
+  BULLET_SPEED_MIN,
+  BULLET_SPEED_MAX,
+  setMaxSpeed,
+  setBulletSpeed,
   FIRE_COOLDOWN,
   MAX_RICOCHETS,
   BULLET_MAX_LIFE,
@@ -347,6 +355,32 @@ test('a bullet kills an enemy in one hit and is consumed', () => {
     bounces: 0,
     bulletId: 1,
   });
+});
+
+test('speed controls change live movement and new bullets, then reject unsafe values', () => {
+  try {
+    assert.equal(setMaxSpeed(200), 200);
+    assert.equal(MAX_SPEED, 200);
+    const world = createWorld({
+      tanks: [{ id: 'a', name: 'a', color: '#fff', x: 100, y: 100, heading: 0, turret: 0 }],
+      walls: [],
+    });
+    applyTankCommand(world.tanks[0], { throttle: 1, turn: 0 }, 1);
+    assert.ok(Math.abs(world.tanks[0].x - 300) < 1e-6);
+    assert.equal(setBulletSpeed(400), 400);
+    assert.equal(spawnBullet(world, world.tanks[0]).vx, 400);
+    assert.equal(setMaxSpeed(0), MAX_SPEED_MIN);
+    assert.equal(setMaxSpeed(9999), MAX_SPEED_MAX);
+    assert.equal(setBulletSpeed(-5), BULLET_SPEED_MIN);
+    assert.equal(setBulletSpeed(1e9), BULLET_SPEED_MAX);
+    assert.equal(setMaxSpeed(Number.NaN), MAX_SPEED_MAX);
+    assert.equal(setMaxSpeed(123), 120);
+  } finally {
+    setMaxSpeed(DEFAULT_MAX_SPEED);
+    setBulletSpeed(DEFAULT_BULLET_SPEED);
+    assert.equal(MAX_SPEED, 120);
+    assert.equal(BULLET_SPEED, 250);
+  }
 });
 
 test('a tank cannot be killed by its own bullet, even after a bounce', () => {
