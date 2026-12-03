@@ -29,6 +29,11 @@ test('clampCommand sanitizes and clamps fields', () => {
     fire: true,
     aim: 1.25,
   });
+  assert.deepEqual(clampCommand({ turn: 0, throttle: 1, fire: false, burst: true, snap: 1.2 }), {
+    turn: 0,
+    throttle: 1,
+    fire: false,
+  });
 });
 
 test('buildTankView is a frozen structured clone', () => {
@@ -215,9 +220,9 @@ test('gpt leaves its pocket early when a nearby enemy bullet threatens it', () =
   });
   const cmd = clampCommand(script.update(view));
   assert.equal(cmd.fire, false);
-  assert.equal(cmd.burst, true);
-  assert.ok(cmd.throttle > 0.9, 'the dodge snaps into a full burst');
-  assert.ok(Math.cos(cmd.snap) < 0.5, 'the burst does not run toward the incoming bullet');
+  assert.equal(cmd.burst, undefined);
+  assert.ok(cmd.throttle > 0.4 && cmd.throttle <= 1, 'a dodge keeps cruise throttle');
+  assert.ok(Math.abs(cmd.turn) > 0.2, 'the hull eases off the bullet instead of snapping into a dash');
 });
 
 test('gpt hunts after the camp period', () => {
@@ -242,12 +247,13 @@ test('deepseek aims at the nearest living enemy', () => {
   view.self = { id: 'deepseek', name: 'deepseek', x: 0, y: 0, heading: 0, turret: 0, cooldown: 0, alive: true };
   view.tanks = [
     view.self,
-    { id: 'gpt', name: 'gpt', x: 80, y: 0, heading: 0, turret: 0, alive: true },
+    { id: 'gpt', name: 'gpt', x: 80, y: 0, heading: Math.PI, turret: Math.PI, alive: true },
   ];
+  script.update(view);
+  view.time = 0.4;
   const cmd = script.update(view);
   assert.ok(Math.abs(cmd.aim) < 0.2);
-  assert.ok(Math.abs(cmd.throttle) <= 0.05, 'nose-to-nose range halts before another straight charge');
-  assert.ok(Math.abs(cmd.turn) > 0.5);
+  assert.equal(cmd.fire, true, 'a tank staring at an enemy in the open takes the shot');
 });
 
 test('doubao keeps moving through waypoints', () => {
@@ -352,9 +358,9 @@ test('claude halts and turns off a head-on bullet instead of driving into it', (
   });
   const cmd = clampCommand(script.update(view));
   assert.equal(cmd.fire, false);
-  assert.equal(cmd.burst, true);
-  assert.ok(cmd.throttle > 0.9, 'a head-on bullet starts the burst immediately');
-  assert.ok(Math.abs(Math.cos(cmd.snap)) < 0.45, 'the burst leaves the shot line instead of driving along it');
+  assert.equal(cmd.burst, undefined);
+  assert.ok(cmd.throttle > 0.5 && cmd.throttle <= 1, 'a head-on bullet does not change cruise speed');
+  assert.ok(Math.abs(cmd.turn) > 0.2, 'the hull turns a little off the shot line');
 });
 
 test('gpt leaves camp when an enemy steps into the alcove', () => {
@@ -400,10 +406,12 @@ test('doubao breaks the line instead of driving straight at gemini', () => {
       { id: 'gpt', x: 180, y: 110, heading: 0, turret: 0, alive: true },
     ],
   });
+  script.update(view);
+  view.time = 2.4;
   const cmd = clampCommand(script.update(view));
-  assert.equal(cmd.fire, false);
-  assert.ok(Math.abs(cmd.throttle) <= 0.05, 'doubao halts off gemini\'s lane before shooting');
-  assert.ok(Math.abs(cmd.turn) > 0.5);
+  assert.equal(cmd.fire, true, 'two tanks on the same corridor shoot instead of staring');
+  assert.ok(cmd.throttle <= 1);
+  assert.equal(cmd.burst, undefined);
 });
 
 test('deepseek does not fire into the spawn corner and turns toward the exit', () => {

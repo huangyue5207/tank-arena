@@ -19,6 +19,7 @@ export function createScript(agent) {
         throttle: 0.85,
         turnScale: 0.45,
         allowBank: false,
+        patient: true,
         aimLock,
         agent,
       });

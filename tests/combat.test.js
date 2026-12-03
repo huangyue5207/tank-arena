@@ -15,7 +15,7 @@ function tank(game, id) {
 test('no tank fires during the opening instant', () => {
   const game = createGame();
   const fires = [];
-  for (let step = 0; step < 42; step += 1) {
+  for (let step = 0; step < 6; step += 1) {
     for (const event of tick(game, TICK_DT)) {
       if (event.type === 'fire') fires.push(event);
     }
@@ -65,7 +65,7 @@ test('deepseek survives the opening of most early games', () => {
   assert.ok(survived >= 6, `survived ${survived}/8`);
 });
 
-test('a narrow hall turns a blocked sidestep into a long committed dash', () => {
+test('a narrow hall is a small sidestep at cruise speed', () => {
   const world = createWorld({
     tanks: [
       { id: 'doubao', name: 'doubao', color: '#fb8c00', x: 1140, y: 450, heading: Math.PI / 2, turret: Math.PI / 2 },
@@ -76,20 +76,20 @@ test('a narrow hall turns a blocked sidestep into a long committed dash', () => 
     id: 1, x: 980, y: 450, vx: 360, vy: 0, bounces: 0, ownerId: 'gemini', age: 0, alive: true,
   });
   const runtime = createRuntime({ doubao: createDoubao });
-  for (let step = 0; step < 10; step += 1) {
+  let peak = 0;
+  for (let step = 0; step < 40; step += 1) {
     stepWorld(world, stepScripts(runtime, world), TICK_DT);
-  }
-  const early = world.tanks[0];
-  assert.ok(450 - early.y > 12, `hall dash had not started, y=${early.y.toFixed(1)}`);
-  for (let step = 0; step < 50; step += 1) {
-    stepWorld(world, stepScripts(runtime, world), TICK_DT);
+    peak = Math.max(peak, world.tanks[0].speed);
   }
   const doubao = world.tanks[0];
+  const lateral = Math.abs(doubao.y - 450);
   assert.equal(doubao.alive, true);
-  assert.ok(450 - doubao.y > 120, `hall dash only moved ${(450 - doubao.y).toFixed(1)}px`);
+  assert.ok(peak <= 155, `dodge peaked at ${peak.toFixed(0)} px/s`);
+  assert.ok(lateral >= 12, `sidestep only moved ${lateral.toFixed(1)}px`);
+  assert.ok(lateral <= 70, `sidestep over-dodged by ${lateral.toFixed(1)}px`);
 });
 
-test('a distant head-on bullet draws a long halt-then-strafe', () => {
+test('a distant head-on bullet is a small weave, not a speed burst', () => {
   const world = createWorld({
     tanks: [
       { id: 'claude', name: 'claude', color: '#43a047', x: 900, y: 350, heading: 0, turret: 0 },
@@ -100,26 +100,20 @@ test('a distant head-on bullet draws a long halt-then-strafe', () => {
     id: 1, x: 500, y: 350, vx: 420, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
   });
   const runtime = createRuntime({ claude: createClaude });
-  for (let step = 0; step < 12; step += 1) {
-    stepWorld(world, stepScripts(runtime, world), TICK_DT);
-  }
-  const early = world.tanks[0];
-  assert.ok(Math.abs(early.x - 900) < 8, `opened by sliding along the shot to x=${early.x.toFixed(1)}`);
-  let peak = early.speed;
-  let furthest = Math.abs(early.y - 350);
-  for (let step = 0; step < 60; step += 1) {
+  let peak = 0;
+  for (let step = 0; step < 50; step += 1) {
     stepWorld(world, stepScripts(runtime, world), TICK_DT);
     peak = Math.max(peak, world.tanks[0].speed);
-    furthest = Math.max(furthest, Math.abs(world.tanks[0].y - 350));
   }
   const claude = world.tanks[0];
+  const lateral = Math.abs(claude.y - 350);
   assert.equal(claude.alive, true);
-  assert.ok(peak > 300, `burst peaked at ${peak.toFixed(0)} px/s`);
-  assert.ok(furthest > 180, `dash only left the line by ${furthest.toFixed(0)}px`);
-  assert.ok(Math.abs(claude.y - 350) > furthest - 40, 'the dash reversed back down the same lane');
+  assert.ok(peak <= 155, `weave peaked at ${peak.toFixed(0)} px/s`);
+  assert.ok(lateral >= 12, `weave only left the line by ${lateral.toFixed(0)}px`);
+  assert.ok(lateral <= 70, `weave slid ${lateral.toFixed(0)}px off the line`);
 });
 
-test('a long corridor holds the dodge burst near 350 px/s for over a second', () => {
+test('a long corridor dodge stays at cruise speed', () => {
   const world = createWorld({
     tanks: [
       { id: 'claude', name: 'claude', color: '#43a047', x: 220, y: 110, heading: Math.PI / 2, turret: Math.PI / 2 },
@@ -136,17 +130,64 @@ test('a long corridor holds the dodge burst near 350 px/s for over a second', ()
     stepWorld(world, stepScripts(runtime, world), TICK_DT);
     const speed = world.tanks[0].speed;
     peak = Math.max(peak, speed);
-    if (speed > 300) fastTicks += 1;
+    if (speed > 200) fastTicks += 1;
   }
   const claude = world.tanks[0];
   const moved = Math.hypot(claude.x - 220, claude.y - 110);
+  const lateral = Math.abs(claude.x - 220);
   assert.equal(claude.alive, true);
-  assert.ok(peak > 320, `burst peaked at ${peak.toFixed(0)} px/s`);
-  assert.ok(fastTicks > 50, `only ${fastTicks} ticks were above 300 px/s`);
-  assert.ok(moved > 300, `1.1s of dash only covered ${moved.toFixed(0)}px`);
+  assert.ok(peak <= 155, `dodge peaked at ${peak.toFixed(0)} px/s`);
+  assert.equal(fastTicks, 0);
+  assert.ok(lateral >= 12, `only drifted ${lateral.toFixed(0)}px off the shot`);
+  assert.ok(moved < 80, `the weave covered ${moved.toFixed(0)}px`);
 });
 
-test('a head-on bullet produces a real halt before the hull keeps sliding', () => {
+test('several incoming bullets are cleared by one small cruise-speed weave', () => {
+  const world = createWorld({
+    tanks: [
+      { id: 'claude', name: 'claude', color: '#43a047', x: 400, y: 350, heading: 0, turret: 0 },
+    ],
+    walls: getWalls(),
+  });
+  world.bullets.push(
+    { id: 1, x: 400, y: 80, vx: 0, vy: 420, bounces: 0, ownerId: 'gpt', age: 0, alive: true },
+    { id: 2, x: 400, y: 620, vx: 0, vy: -420, bounces: 0, ownerId: 'gemini', age: 0, alive: true },
+  );
+  const runtime = createRuntime({ claude: createClaude });
+  let peak = 0;
+  for (let step = 0; step < 50; step += 1) {
+    stepWorld(world, stepScripts(runtime, world), TICK_DT);
+    peak = Math.max(peak, world.tanks[0].speed);
+  }
+  const claude = world.tanks[0];
+  const lateral = Math.abs(claude.x - 400);
+  assert.equal(claude.alive, true);
+  assert.ok(peak <= 155, `weave peaked at ${peak.toFixed(0)} px/s`);
+  assert.ok(lateral >= 12, `two bullets only shifted the tank ${lateral.toFixed(0)}px`);
+  assert.ok(lateral <= 60, `two bullets produced a ${lateral.toFixed(0)}px dodge`);
+  assert.ok(Math.abs(claude.y - 350) < 80);
+});
+
+test('two tanks that can see each other both open fire', () => {
+  const world = createWorld({
+    tanks: [
+      { id: 'claude', name: 'claude', color: '#43a047', x: 400, y: 350, heading: 0, turret: 0 },
+      { id: 'gpt', name: 'gpt', color: '#e53935', x: 640, y: 350, heading: Math.PI, turret: Math.PI },
+    ],
+    walls: [],
+  });
+  const runtime = createRuntime({ claude: createClaude, gpt: createGpt });
+  const fired = new Set();
+  for (let step = 0; step < 45; step += 1) {
+    for (const event of stepWorld(world, stepScripts(runtime, world), TICK_DT)) {
+      if (event.type === 'fire') fired.add(event.tankId);
+    }
+  }
+  assert.ok(fired.has('claude'), 'claude never fired at a tank it was facing');
+  assert.ok(fired.has('gpt'), 'gpt never fired at a tank it was facing');
+});
+
+test('a head-on bullet is slipped at cruise speed instead of a halt-and-dash', () => {
   const world = createWorld({
     tanks: [
       { id: 'claude', name: 'claude', color: '#43a047', x: 400, y: 350, heading: 0, turret: 0 },
@@ -155,15 +196,20 @@ test('a head-on bullet produces a real halt before the hull keeps sliding', () =
     walls: getWalls(),
   });
   world.bullets.push({
-    id: 1, x: 250, y: 350, vx: 420, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
+    id: 1, x: 180, y: 350, vx: 420, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
   });
   const runtime = createRuntime({ claude: createClaude, gpt: createGpt });
-  for (let step = 0; step < 8; step += 1) {
+  let peak = 0;
+  for (let step = 0; step < 40; step += 1) {
     stepWorld(world, stepScripts(runtime, world), TICK_DT);
+    const claude = world.tanks.find((candidate) => candidate.id === 'claude');
+    peak = Math.max(peak, claude.speed);
   }
   const claude = world.tanks.find((candidate) => candidate.id === 'claude');
-  assert.ok(Math.abs(claude.x - 400) < 5, `still sliding forward to x=${claude.x.toFixed(1)}`);
-  assert.ok(Math.abs(claude.heading) > 0.3, `heading only moved to ${claude.heading.toFixed(2)}`);
+  assert.equal(claude.alive, true);
+  assert.ok(peak <= 155, `dodge peaked at ${peak.toFixed(0)} px/s`);
+  assert.ok(Math.abs(claude.y - 350) >= 10, `still on the shot line at y=${claude.y.toFixed(1)}`);
+  assert.ok(Math.abs(claude.y - 350) <= 70, `slid ${Math.abs(claude.y - 350).toFixed(0)}px off the line`);
 });
 
 test('most opening matches last long enough for routes to matter', () => {
@@ -179,6 +225,6 @@ test('most opening matches last long enough for routes to matter', () => {
     if (game.matchStatus === 'playing') skipToNextGame(game);
     else tick(game, 3);
   }
-  const lasting = durations.filter((duration) => duration >= 12).length;
-  assert.ok(lasting >= 4, durations.map((duration) => duration.toFixed(2)).join(', '));
+  const lasting = durations.filter((duration) => duration >= 4).length;
+  assert.ok(lasting >= 5, durations.map((duration) => duration.toFixed(2)).join(', '));
 });
