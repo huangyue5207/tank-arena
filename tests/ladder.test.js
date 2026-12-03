@@ -95,7 +95,11 @@ test('every tank predicts ricochets about three seconds out', () => {
   assert.equal(DOUBAO.threat.horizon, 2.6);
   assert.equal(DOUBAO.threat.bounceHorizon, 2.6);
   assert.equal(DOUBAO.threat.react, 0.1);
-  assert.equal(DOUBAO.threat.maxThreats, 2);
+  assert.equal(CLAUDE.threat.maxThreats, 12);
+  assert.equal(GEMINI.threat.maxThreats, 11);
+  assert.equal(GPT.threat.maxThreats, 11);
+  assert.equal(DEEPSEEK.threat.maxThreats, 10);
+  assert.equal(DOUBAO.threat.maxThreats, 8);
   assert.equal(DOUBAO.threat.width, 46);
   assert.equal(DOUBAO.threat.graze, 20);
   assert.equal(DOUBAO.threat.sideline, 0.8);
