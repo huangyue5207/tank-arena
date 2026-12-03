@@ -1,0 +1,272 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #ffffff;
+  color: #111;
+  font-family: Arial, Helvetica, sans-serif;
+}
+#app {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 12px 16px 8px;
+}
+#top-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin-bottom: 8px;
+  min-height: 36px;
+}
+#title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  justify-self: start;
+}
+#match-meta {
+  justify-self: center;
+  font-size: 16px;
+  color: #222;
+  white-space: nowrap;
+}
+#timer {
+  justify-self: end;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+#stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+#arena {
+  display: block;
+  background: #fff;
+  width: 1200px;
+  height: 700px;
+  max-width: 100%;
+  aspect-ratio: 12 / 7;
+}
+#scoreboard {
+  position: absolute;
+  right: 0;
+  top: 8px;
+  width: 210px;
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+  padding: 8px 10px;
+  font-size: 13px;
+}
+#scoreboard h2 {
+  margin: 0;
+  font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+#score-rules {
+  font-size: 10px;
+  font-weight: 400;
+  color: #888;
+  text-transform: lowercase;
+}
+.score-row, .series-tank {
+  display: grid;
+  align-items: center;
+}
+.score-row {
+  grid-template-columns: 18px 1fr auto auto auto;
+  gap: 6px;
+  margin-top: 4px;
+  min-height: 24px;
+}
+.icon, .series-icon {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--tank-dark);
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    var(--tank-dark) 0 3px,
+    var(--tank-color) 3px 15px,
+    var(--tank-dark) 15px 100%
+  );
+}
+.icon::before, .series-icon::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 4px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--tank-dark);
+  border-radius: 50%;
+  background: radial-gradient(circle, #f8f8f8 0 31%, var(--tank-dark) 34% 100%);
+}
+.icon::after, .series-icon::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  left: 7px;
+  top: -5px;
+  width: 4px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--tank-dark);
+}
+.score-row[data-id="gpt"], .series-tank[data-id="gpt"] {
+  color: #e53935;
+  --tank-color: #e53935;
+  --tank-dark: #9f2424;
+}
+.score-row[data-id="claude"], .series-tank[data-id="claude"] {
+  color: #43a047;
+  --tank-color: #43a047;
+  --tank-dark: #2a6f31;
+}
+.score-row[data-id="deepseek"], .series-tank[data-id="deepseek"] {
+  color: #1e88e5;
+  --tank-color: #1e88e5;
+  --tank-dark: #155d9d;
+}
+.score-row[data-id="doubao"], .series-tank[data-id="doubao"] {
+  color: #fb8c00;
+  --tank-color: #fb8c00;
+  --tank-dark: #a85e00;
+}
+.score-row[data-id="gemini"], .series-tank[data-id="gemini"] {
+  color: #8e24aa;
+  --tank-color: #8e24aa;
+  --tank-dark: #5c176e;
+}
+.score-row .name, .series-name { font-weight: 600; }
+.score-row .kills { color: #444; }
+.score-row .flash {
+  color: #2e7d32;
+  font-weight: 700;
+  min-width: 2.2em;
+  text-align: right;
+}
+.score-row .points {
+  font-weight: 700;
+  min-width: 1.5em;
+  text-align: right;
+  color: #111;
+}
+.score-row.dead, .series-tank.dead { color: #bdbdbd; }
+.score-row.dead[data-id], .series-tank.dead[data-id] {
+  --tank-color: #bdbdbd;
+  --tank-dark: #7d7d7d;
+}
+.score-row.dead .kills, .score-row.dead .points, .series-tank.dead .series-points,
+.series-tank.dead .series-name { color: #bdbdbd; }
+#results {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 760px;
+  max-width: calc(100% - 24px);
+  background: rgba(32, 32, 32, 0.88);
+  color: #fff;
+  padding: 28px 36px 32px;
+  text-align: center;
+}
+#results[hidden] { display: none; }
+#results-title {
+  margin: 0 0 14px;
+  color: #f5c242;
+  font-size: 32px;
+  font-weight: 700;
+}
+#results-behavior {
+  margin: 0 0 16px;
+  font-size: 16px;
+}
+#results-kills {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1.7;
+}
+#series-bar {
+  display: grid;
+  grid-template-columns: 130px repeat(5, 1fr);
+  align-items: center;
+  margin-top: 16px;
+  padding: 8px 40px 0;
+  min-height: 80px;
+}
+#series-labels { color: #9e9e9e; font-size: 11px; letter-spacing: 0.3px; }
+#series-label-total, #series-label-range { display: block; }
+.series-tank {
+  grid-template-columns: 22px 42px;
+  grid-template-rows: 34px 18px;
+  column-gap: 8px;
+  row-gap: 0;
+  justify-content: center;
+  justify-items: center;
+  text-align: center;
+}
+.series-icon {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: center;
+}
+.series-points {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
+  font-size: 28px;
+  font-weight: 700;
+  color: #111;
+}
+.series-name {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: center;
+  font-size: 13px;
+}
+#controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 10px;
+}
+#controls button {
+  border: 1px solid #ccc;
+  background: #fafafa;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+#controls button.active, #controls button:hover { background: #eee; border-color: #999; }
+@media (max-width: 760px) {
+  #app { padding: 8px 8px 8px; }
+  #top-bar { grid-template-columns: 1fr auto; row-gap: 4px; }
+  #title { font-size: 22px; }
+  #match-meta { grid-column: 1 / -1; grid-row: 2; font-size: 12px; }
+  #timer { font-size: 15px; }
+  #stage { display: block; }
+  #scoreboard { right: 8px; top: 8px; transform: scale(0.8); transform-origin: top right; }
+  #series-bar { grid-template-columns: 1fr repeat(5, minmax(44px, 1fr)); padding: 8px 2px 0; }
+  #series-labels { font-size: 8px; }
+  .series-tank { grid-template-columns: 18px 34px; grid-template-rows: 28px 16px; column-gap: 4px; }
+  .series-icon { width: 16px; height: 16px; }
+  .series-points { font-size: 21px; }
+  .series-name { font-size: 11px; }
+  #results { padding: 20px 14px 24px; }
+  #results-title { font-size: 23px; }
+  #results-behavior, #results-kills { font-size: 13px; }
+}

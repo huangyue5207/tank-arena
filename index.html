@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TANK ARENA</title>
+  <link rel="stylesheet" href="css/arena.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top-bar">
+      <h1 id="title">TANK ARENA</h1>
+      <div id="match-meta">OLD RULES  Free-for-all  game 1/50</div>
+      <div id="timer">0:00.0</div>
+    </header>
+    <div id="stage">
+      <canvas id="arena" width="1200" height="700"></canvas>
+      <aside id="scoreboard">
+        <h2>SCORE <span id="score-rules">old rules: win 1 draw 0.5</span></h2>
+        <div id="score-rows">
+          <div class="score-row" data-id="gpt"><span class="icon"></span><span class="name">gpt</span><span class="kills">K0</span><span class="flash"></span><span class="points">0</span></div>
+          <div class="score-row" data-id="claude"><span class="icon"></span><span class="name">claude</span><span class="kills">K0</span><span class="flash"></span><span class="points">0</span></div>
+          <div class="score-row" data-id="deepseek"><span class="icon"></span><span class="name">deepseek</span><span class="kills">K0</span><span class="flash"></span><span class="points">0</span></div>
+          <div class="score-row" data-id="doubao"><span class="icon"></span><span class="name">doubao</span><span class="kills">K0</span><span class="flash"></span><span class="points">0</span></div>
+          <div class="score-row" data-id="gemini"><span class="icon"></span><span class="name">gemini</span><span class="kills">K0</span><span class="flash"></span><span class="points">0</span></div>
+        </div>
+      </aside>
+      <div id="results" hidden>
+        <h2 id="results-title"></h2>
+        <p id="results-behavior"></p>
+        <ul id="results-kills"></ul>
+      </div>
+    </div>
+    <footer id="series-bar">
+      <div id="series-labels">
+        <span id="series-label-total">OLD-RULE TOTAL</span>
+        <span id="series-label-range">FFA GAMES 1-1</span>
+      </div>
+      <div class="series-tank" data-id="gpt"><span class="series-icon"></span><span class="series-points">0</span><span class="series-name">gpt</span></div>
+      <div class="series-tank" data-id="claude"><span class="series-icon"></span><span class="series-points">0</span><span class="series-name">claude</span></div>
+      <div class="series-tank" data-id="deepseek"><span class="series-icon"></span><span class="series-points">0</span><span class="series-name">deepseek</span></div>
+      <div class="series-tank" data-id="doubao"><span class="series-icon"></span><span class="series-points">0</span><span class="series-name">doubao</span></div>
+      <div class="series-tank" data-id="gemini"><span class="series-icon"></span><span class="series-points">0</span><span class="series-name">gemini</span></div>
+    </footer>
+    <div id="controls">
+      <button type="button" id="btn-pause">暂停</button>
+      <button type="button" id="btn-speed-1" class="active">1x</button>
+      <button type="button" id="btn-speed-2">2x</button>
+      <button type="button" id="btn-speed-4">4x</button>
+      <button type="button" id="btn-restart">重开系列</button>
+      <button type="button" id="btn-skip">跳过本局</button>
+    </div>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
