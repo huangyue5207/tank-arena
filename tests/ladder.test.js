@@ -53,7 +53,8 @@ test('shared physics constants stay locked', () => {
   assert.equal(BULLET_SPEED, 180);
   assert.equal(FIRE_COOLDOWN, 0.45);
   assert.equal(BULLET_RADIUS, 2.0);
-  assert.equal(BULLET_MAX_LIFE, 1.5);
+  assert.equal(BULLET_MAX_LIFE, 2.5);
+  assert.equal(BULLET_SPEED * BULLET_MAX_LIFE, 450);
   assert.ok(OPENING_FIRE_DELAY > 0.05 && OPENING_FIRE_DELAY <= 0.15);
 });
 

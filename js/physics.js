@@ -33,7 +33,7 @@ export function setBulletSpeed(value) {
 
 export const FIRE_COOLDOWN = 0.45;
 export const MAX_RICOCHETS = 8;
-export const BULLET_MAX_LIFE = 1.5;
+export const BULLET_MAX_LIFE = 2.5;
 export const TICK_DT = 1 / 60;
 export const STATIONARY_THRESHOLD = 8;
 export const MATCH_TIME_CAP = 180;
