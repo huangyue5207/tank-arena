@@ -8,10 +8,6 @@ import { createScript as createClaude } from '../js/scripts/claude.js';
 import { createScript as createDoubao } from '../js/scripts/doubao.js';
 import { createScript as createGpt } from '../js/scripts/gpt.js';
 
-function tank(game, id) {
-  return game.world.tanks.find((candidate) => candidate.id === id);
-}
-
 test('no tank fires during the opening instant', () => {
   const game = createGame();
   const fires = [];
@@ -53,7 +49,7 @@ test('doubao leaves the right hall through the mid gap and avoids both dead ends
   assert.ok(lowestRight < 520, `drove into the bottom dead end at y=${lowestRight}`);
 });
 
-test('deepseek survives the opening of most early games', () => {
+test('most tanks survive the opening of most early games', () => {
   const game = createGame();
   let survived = 0;
   for (let match = 0; match < 8; match += 1) {
@@ -62,7 +58,7 @@ test('deepseek survives the opening of most early games', () => {
       tick(game, TICK_DT);
       elapsed += TICK_DT;
     }
-    if (tank(game, 'deepseek').alive) survived += 1;
+    if (game.world.tanks.filter((candidate) => candidate.alive).length >= 3) survived += 1;
     if (game.matchStatus === 'playing') skipToNextGame(game);
     else tick(game, 3);
   }

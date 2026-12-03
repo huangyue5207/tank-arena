@@ -62,7 +62,7 @@ export function mulberry32(seed) {
   };
 }
 
-function clearance(x, y, walls) {
+export function clearance(x, y, walls) {
   let min = Infinity;
   for (const w of walls) {
     const dx = w.x2 - w.x1;
@@ -116,37 +116,21 @@ function hypot(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+const SPREAD_STEPS = [260, 220, 180, 140, MIN_SPAWN_GAP];
+
 function pickSpread(rng) {
-  let best = null;
-  let bestGap = -1;
-  for (let attempt = 0; attempt < 24; attempt += 1) {
-    const chosen = [FREE_POINTS[Math.floor(rng() * FREE_POINTS.length)]];
-    while (chosen.length < TANK_DEFS.length) {
-      let pick = null;
-      let pickGap = -1;
-      let pickScore = -1;
-      for (const point of FREE_POINTS) {
-        const gap = Math.min(...chosen.map((other) => hypot(point, other)));
-        const score = gap + rng();
-        if (score > pickScore) {
-          pickScore = score;
-          pickGap = gap;
-          pick = point;
-        }
+  for (const spread of SPREAD_STEPS) {
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const chosen = [];
+      while (chosen.length < TANK_DEFS.length) {
+        const open = FREE_POINTS.filter((point) => chosen.every((other) => hypot(point, other) >= spread));
+        if (!open.length) break;
+        chosen.push(open[Math.floor(rng() * open.length)]);
       }
-      if (!pick || pickGap < MIN_SPAWN_GAP) break;
-      chosen.push(pick);
-    }
-    if (chosen.length < TANK_DEFS.length) continue;
-    const gap = Math.min(...chosen.flatMap((point, index) => (
-      chosen.slice(index + 1).map((other) => hypot(point, other))
-    )));
-    if (gap > bestGap) {
-      bestGap = gap;
-      best = chosen;
+      if (chosen.length === TANK_DEFS.length) return chosen;
     }
   }
-  return best;
+  return null;
 }
 
 export function assignSpawns(seed) {

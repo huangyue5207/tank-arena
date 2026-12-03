@@ -1,81 +1,24 @@
 import {
   angleTo,
+  cellOpenings,
   closestWallHit,
+  createPathFollower,
   driveToward,
   isSegmentClear,
   normalizeAngle,
   safeDrivePoint,
   turnToward,
 } from './navigation.js';
+import { CELL, ORIGIN_Y, clearance, mulberry32 } from './map.js';
+import { BULLET_SPEED, BULLET_MAX_LIFE, MAX_SPEED } from './physics.js';
 
 export const OPENING_FIRE_DELAY = 0.12;
 const HIT_RADIUS = 16;
-const GRAZE = 21;
+const SHOT_RANGE = BULLET_SPEED * BULLET_MAX_LIFE;
 
 export function createDodgeMemory() {
   let direction = null;
-  let origin = null;
-  let started = 0;
-  let until = 0;
-  let resumeAt = 0;
-  let chainReady = 0;
   return {
-    begin(now, nextDirection, from) {
-      direction = nextDirection;
-      origin = { x: from.x, y: from.y };
-      started = now;
-      until = now + 1.85;
-      chainReady = now + 1.15;
-      resumeAt = until + 0.45;
-      return direction;
-    },
-    hold(now, nextDirection, seconds = 0.8) {
-      if (direction != null && now < until) return direction;
-      direction = nextDirection;
-      origin = null;
-      started = now;
-      until = now + seconds;
-      chainReady = until;
-      resumeAt = until + 0.55;
-      return direction;
-    },
-    direction() {
-      return direction;
-    },
-    hasOrigin() {
-      return origin != null;
-    },
-    started() {
-      return started;
-    },
-    traveled(self) {
-      if (!origin) return 0;
-      return Math.hypot(self.x - origin.x, self.y - origin.y);
-    },
-    breaking(now) {
-      return direction != null && now < until;
-    },
-    canChain(now) {
-      return now >= chainReady;
-    },
-    canBreak(now) {
-      return now >= resumeAt;
-    },
-    retarget(nextDirection) {
-      direction = nextDirection;
-    },
-    origin() {
-      return origin ? { x: origin.x, y: origin.y } : null;
-    },
-    settling(now) {
-      return origin != null && now >= until && now < resumeAt;
-    },
-    extend(now) {
-      const cap = started + 2.6;
-      const next = Math.min(cap, Math.max(until, now + 0.25));
-      until = next;
-      resumeAt = until + 0.55;
-    },
     note(angle) {
       direction = angle;
     },
@@ -106,15 +49,59 @@ export function createAimLock() {
   };
 }
 
+function hashId(id) {
+  let hash = 2166136261;
+  for (const char of String(id ?? 'tank')) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+export function createMind(agent = {}) {
+  return {
+    id: agent.id,
+    navigator: createPathFollower(),
+    dodge: createDodgeMemory(),
+    aimLock: createAimLock(),
+    rng: mulberry32(hashId(agent.id)),
+    aimError: 0,
+    seen: new Map(),
+    seenAt: null,
+    threatSince: null,
+    lastDodgeAt: -Infinity,
+  };
+}
+
 function distance(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+export function perceive(view, mind) {
+  if (mind.seenAt === view.time) return;
+  const dt = mind.seenAt == null ? 0 : view.time - mind.seenAt;
+  for (const tank of view.tanks) {
+    if (tank.id === view.self.id) continue;
+    const last = mind.seen.get(tank.id);
+    let vx = 0;
+    let vy = 0;
+    if (last && dt > 0 && dt < 0.5 && tank.alive) {
+      vx = last.vx * 0.5 + ((tank.x - last.x) / dt) * 0.5;
+      vy = last.vy * 0.5 + ((tank.y - last.y) / dt) * 0.5;
+    }
+    mind.seen.set(tank.id, { x: tank.x, y: tank.y, vx, vy });
+  }
+  mind.seenAt = view.time;
+}
+
+export function livingEnemies(view) {
+  return view.tanks.filter((tank) => tank.id !== view.self.id && tank.alive);
 }
 
 export function nearestEnemy(view) {
   let enemy = null;
   let best = Infinity;
-  for (const tank of view.tanks) {
-    if (tank.id === view.self.id || !tank.alive) continue;
+  for (const tank of livingEnemies(view)) {
     const gap = distance(view.self, tank);
     if (gap < best) {
       best = gap;
@@ -122,6 +109,11 @@ export function nearestEnemy(view) {
     }
   }
   return enemy;
+}
+
+export function findTank(view, id) {
+  if (id == null) return null;
+  return livingEnemies(view).find((tank) => tank.id === id) ?? null;
 }
 
 export function aimHits(self, angle, enemy, walls) {
@@ -137,9 +129,40 @@ export function aimHits(self, angle, enemy, walls) {
   return isSegmentClear(self, end, walls);
 }
 
-export function bankAim(self, enemy, walls) {
-  let best = null;
-  let bestScore = Infinity;
+export function hasDirectLine(self, enemy, walls) {
+  return aimHits(self, angleTo(self.x, self.y, enemy.x, enemy.y), enemy, walls);
+}
+
+function turretOn(tank, point, tolerance) {
+  const bearing = angleTo(tank.x, tank.y, point.x, point.y);
+  return Math.abs(normalizeAngle(bearing - tank.turret)) < tolerance;
+}
+
+export function exposure(view, point, ignore = []) {
+  const walls = view.map?.walls ?? [];
+  let risk = 0;
+  for (const tank of livingEnemies(view)) {
+    if (ignore.includes(tank.id)) continue;
+    if (distance(tank, point) > SHOT_RANGE) continue;
+    if (!isSegmentClear(tank, point, walls)) continue;
+    risk += turretOn(tank, point, 0.45) ? 1.5 : 1;
+  }
+  return risk;
+}
+
+export function isEngaged(view, tank) {
+  const walls = view.map?.walls ?? [];
+  for (const other of view.tanks) {
+    if (!other.alive || other.id === tank.id || other.id === view.self.id) continue;
+    if (distance(other, tank) > SHOT_RANGE) continue;
+    if (!isSegmentClear(other, tank, walls)) continue;
+    if (turretOn(tank, other, 0.4) || turretOn(other, tank, 0.4)) return true;
+  }
+  return false;
+}
+
+export function bankShots(self, enemy, walls) {
+  const shots = [];
   for (const wall of walls ?? []) {
     const vertical = Math.abs(wall.x1 - wall.x2) <= 1e-6;
     const horizontal = Math.abs(wall.y1 - wall.y2) <= 1e-6;
@@ -152,32 +175,96 @@ export function bankAim(self, enemy, walls) {
     const hit = closestWallHit(self, mirror, [wall]);
     if (!hit || hit.t < 0.05 || hit.t > 0.97) continue;
     const impact = { x: hit.x, y: hit.y };
-    if (vertical) {
-      const low = Math.min(wall.y1, wall.y2) + 10;
-      const high = Math.max(wall.y1, wall.y2) - 10;
-      if (impact.y < low || impact.y > high) continue;
-    } else {
-      const low = Math.min(wall.x1, wall.x2) + 10;
-      const high = Math.max(wall.x1, wall.x2) - 10;
-      if (impact.x < low || impact.x > high) continue;
-    }
+    const along = vertical ? impact.y : impact.x;
+    const low = vertical ? Math.min(wall.y1, wall.y2) : Math.min(wall.x1, wall.x2);
+    const high = vertical ? Math.max(wall.y1, wall.y2) : Math.max(wall.x1, wall.x2);
+    const margin = Math.min(along - low, high - along);
+    if (margin < 10) continue;
     const others = walls.filter((candidate) => candidate !== wall);
     if (!isSegmentClear(self, impact, others)) continue;
     if (!isSegmentClear(impact, enemy, others)) continue;
-    const score = distance(self, impact) + distance(impact, enemy);
-    if (score < 90 || score > 1050 || score >= bestScore) continue;
-    bestScore = score;
-    best = angleTo(self.x, self.y, impact.x, impact.y);
+    const length = distance(self, impact) + distance(impact, enemy);
+    if (length < 90 || length > 1050) continue;
+    const first = distance(self, impact) || 1;
+    const incidence = vertical
+      ? Math.abs(impact.x - self.x) / first
+      : Math.abs(impact.y - self.y) / first;
+    const quality = 0.5 * incidence
+      + 0.3 * Math.min(1, (margin - 10) / 50)
+      + 0.2 * Math.max(0, 1 - length / 1000);
+    shots.push({
+      angle: angleTo(self.x, self.y, impact.x, impact.y),
+      length,
+      incidence,
+      quality,
+    });
+  }
+  return shots;
+}
+
+function bankChoice(self, enemy, walls, rule) {
+  let best = null;
+  for (const shot of bankShots(self, enemy, walls)) {
+    if (rule) {
+      if (shot.quality < rule.minQuality) continue;
+      if (shot.incidence < (rule.minIncidence ?? 0)) continue;
+      if (shot.length > (rule.maxLength ?? Infinity)) continue;
+      if (!best || shot.quality > best.quality) best = shot;
+    } else if (!best || shot.length < best.length) {
+      best = shot;
+    }
   }
   return best;
 }
 
-function shotSolution(self, enemy, walls, allowBank) {
+export function bankAim(self, enemy, walls, rule = null) {
+  return bankChoice(self, enemy, walls, rule)?.angle ?? null;
+}
+
+function leadPoint(mind, enemy, self, lead) {
+  const track = mind.seen.get(enemy.id);
+  if (!track || lead <= 0) return enemy;
+  const speed = Math.hypot(track.vx, track.vy);
+  if (speed < 60) return enemy;
+  const alignment = (track.vx * Math.cos(enemy.heading) + track.vy * Math.sin(enemy.heading)) / speed;
+  if (Math.abs(alignment) < 0.9) return enemy;
+  const scale = speed > 130 ? 130 / speed : 1;
+  const flight = distance(self, enemy) / BULLET_SPEED;
+  return {
+    x: enemy.x + track.vx * scale * flight * lead,
+    y: enemy.y + track.vy * scale * flight * lead,
+  };
+}
+
+function shotSolution(view, mind, skill, enemy, walls) {
+  const self = view.self;
   const direct = angleTo(self.x, self.y, enemy.x, enemy.y);
-  if (aimHits(self, direct, enemy, walls)) return direct;
-  if (!allowBank) return null;
-  const bank = bankAim(self, enemy, walls);
-  return bank == null ? null : bank;
+  if (aimHits(self, direct, enemy, walls)) {
+    const ahead = leadPoint(mind, enemy, self, skill.fire.lead ?? 0);
+    if (ahead !== enemy && isSegmentClear(self, ahead, walls)) {
+      return { angle: angleTo(self.x, self.y, ahead.x, ahead.y) };
+    }
+    return { angle: direct };
+  }
+  if (!skill.bank) return null;
+  const bank = bankChoice(self, enemy, walls, skill.bank);
+  return bank ? { angle: bank.angle } : null;
+}
+
+function shotIntent(view, mind, skill, enemy, walls) {
+  const self = view.self;
+  if (!enemy) return { aim: self.turret, fire: false };
+  const shot = shotSolution(view, mind, skill, enemy, walls);
+  if (shot == null) {
+    mind.aimLock.ready(view.time, null, skill.fire.settle);
+    return { aim: angleTo(self.x, self.y, enemy.x, enemy.y), fire: false };
+  }
+  const aim = shot.angle + mind.aimError;
+  const aligned = Math.abs(normalizeAngle(aim - self.turret)) < skill.fire.limit;
+  const held = mind.aimLock.ready(view.time, shot.angle, skill.fire.settle);
+  const fire = view.time >= OPENING_FIRE_DELAY && self.cooldown <= 0 && aligned && held;
+  if (fire) mind.aimError = (mind.rng() * 2 - 1) * (skill.fire.noise ?? 0);
+  return { aim, fire };
 }
 
 function reflectedVelocity(vx, vy, wall) {
@@ -204,70 +291,37 @@ function shotLineMiss(point, shot) {
   return Math.hypot(rx - ux * along, ry - uy * along);
 }
 
+export function collectThreats(self, bullets, walls, window, focusId = null) {
+  const threats = [];
+  for (const bullet of bullets ?? []) {
+    if (!bullet || bullet.ownerId === self.id) continue;
+    const sideline = window.sideline != null && focusId != null && bullet.ownerId !== focusId;
+    const horizon = sideline ? Math.min(window.horizon, window.sideline) : window.horizon;
+    const direct = approachTime(self, bullet.x, bullet.y, bullet.vx, bullet.vy, horizon);
+    if (direct != null && shotLineMiss(self, bullet) < window.width) {
+      const blocked = !isSegmentClear(bullet, self, walls);
+      if (!blocked) threats.push({ x: bullet.x, y: bullet.y, vx: bullet.vx, vy: bullet.vy, start: 0, time: direct });
+    }
+    if (!window.bounce || sideline) continue;
+    const reach = { x: bullet.x + bullet.vx * window.bounceHorizon, y: bullet.y + bullet.vy * window.bounceHorizon };
+    const hit = closestWallHit(bullet, reach, walls);
+    if (!hit || hit.t <= 0.02 || hit.t >= 0.98) continue;
+    const reflected = reflectedVelocity(bullet.vx, bullet.vy, hit.wall);
+    const before = hit.t * window.bounceHorizon;
+    const bounced = approachTime(self, hit.x, hit.y, reflected.vx, reflected.vy, window.bounceHorizon - before);
+    if (bounced == null) continue;
+    const shot = { x: hit.x, y: hit.y, vx: reflected.vx, vy: reflected.vy, start: before, time: before + bounced };
+    if (shotLineMiss(self, shot) < window.width) threats.push(shot);
+  }
+  threats.sort((a, b) => a.time - b.time);
+  return threats.slice(0, window.maxThreats);
+}
+
 function holdBelowCeiling(self, command) {
   if (self.y < 112 && Math.sin(self.heading) < -0.2) {
     return { ...command, throttle: 0 };
   }
   return command;
-}
-
-function campIntruder(self, enemy) {
-  return Boolean(enemy) && distance(self, enemy) < 220;
-}
-
-const ROAM = [
-  { x: 300, y: 230 },
-  { x: 660, y: 230 },
-  { x: 420, y: 470 },
-  { x: 180, y: 350 },
-  { x: 540, y: 590 },
-  { x: 780, y: 470 },
-];
-
-const roams = new WeakMap();
-
-function roamFor(key) {
-  let roam = roams.get(key);
-  if (!roam) {
-    roam = { anchor: null, since: 0, until: 0, goal: null };
-    roams.set(key, roam);
-  }
-  return roam;
-}
-
-function breakOrbit(view, config) {
-  if (config.goal || !config.dodge) return null;
-  const self = view.self;
-  const roam = roamFor(config.dodge);
-  if (view.time < roam.until && roam.goal) {
-    if (distance(self, roam.goal) < 56) roam.until = 0;
-    else return roam.goal;
-  }
-  if (!roam.anchor) {
-    roam.anchor = { x: self.x, y: self.y };
-    roam.since = view.time;
-    return null;
-  }
-  if (distance(self, roam.anchor) > 170) {
-    roam.anchor = { x: self.x, y: self.y };
-    roam.since = view.time;
-    return null;
-  }
-  if (view.time - roam.since < 8) return null;
-  let goal = ROAM[0];
-  let best = -1;
-  for (const spot of ROAM) {
-    const gap = distance(self, spot);
-    if (gap > best) {
-      best = gap;
-      goal = spot;
-    }
-  }
-  roam.goal = goal;
-  roam.until = view.time + 5;
-  roam.anchor = { x: self.x, y: self.y };
-  roam.since = view.time;
-  return goal;
 }
 
 function fleesIntoRightHall(self, dest) {
@@ -283,156 +337,170 @@ function standable(self, point, walls) {
   return isSegmentClear(self, point, walls);
 }
 
-function pointClears(point, threats) {
-  return threats.every((shot) => shotLineMiss(point, shot) >= GRAZE);
-}
-
-function collectThreats(self, bullets, walls) {
-  const threats = [];
-  for (const bullet of bullets ?? []) {
-    if (!bullet || bullet.ownerId === self.id) continue;
-    const direct = approachTime(self, bullet.x, bullet.y, bullet.vx, bullet.vy, 1.25);
-    if (direct != null && shotLineMiss(self, bullet) < 48) {
-      threats.push({ x: bullet.x, y: bullet.y, vx: bullet.vx, vy: bullet.vy });
-    }
-    const reach = { x: bullet.x + bullet.vx * 1.3, y: bullet.y + bullet.vy * 1.3 };
-    const hit = closestWallHit(bullet, reach, walls);
-    if (!hit || hit.t <= 0.02 || hit.t >= 0.98) continue;
-    const reflected = reflectedVelocity(bullet.vx, bullet.vy, hit.wall);
-    const bounced = approachTime(self, hit.x, hit.y, reflected.vx, reflected.vy, 1.05);
-    if (bounced == null) continue;
-    const shot = { x: hit.x, y: hit.y, vx: reflected.vx, vy: reflected.vy };
-    if (shotLineMiss(self, shot) < 48) threats.push(shot);
-  }
-  return threats;
-}
-
-function alongHull(self, direction, distance) {
+function alongHull(self, direction, length) {
   return {
-    x: self.x + Math.cos(direction) * distance,
-    y: self.y + Math.sin(direction) * distance,
+    x: self.x + Math.cos(direction) * length,
+    y: self.y + Math.sin(direction) * length,
   };
 }
 
-function hullStepClears(self, direction, threats, walls) {
-  for (const distance of [16, 28, 40]) {
-    const point = alongHull(self, direction, distance);
-    if (pointClears(point, threats) && standable(self, point, walls)) return true;
+const SAMPLE = 1 / 60;
+
+export function firstHit(self, direction, length, speed, threats, graze) {
+  let first = Infinity;
+  const cos = Math.cos(direction);
+  const sin = Math.sin(direction);
+  for (const shot of threats) {
+    const end = Math.min(first, shot.time + 0.25);
+    for (let t = shot.start; t <= end; t += SAMPLE) {
+      const moved = Math.min(length, speed * t);
+      const dx = shot.x + shot.vx * (t - shot.start) - (self.x + cos * moved);
+      const dy = shot.y + shot.vy * (t - shot.start) - (self.y + sin * moved);
+      if (dx * dx + dy * dy < graze * graze) {
+        first = Math.min(first, t);
+        break;
+      }
+    }
   }
-  return false;
+  return first;
 }
 
-function hullDodge(self, threats, walls, cruise, preferAngle) {
+function hullDodge(self, threats, walls, skill, preferAngle) {
+  const speed = skill.cruise * MAX_SPEED;
+  const graze = skill.threat.graze;
   const forward = self.heading;
   const back = normalizeAngle(forward + Math.PI);
-  const ahead = hullStepClears(self, forward, threats, walls);
-  const reverse = hullStepClears(self, back, threats, walls);
-  if (ahead || reverse) {
-    const preferBack = preferAngle != null
-      && Math.abs(normalizeAngle(preferAngle - back)) < Math.abs(normalizeAngle(preferAngle - forward));
-    if (reverse && (!ahead || preferBack)) {
-      return { turn: 0, throttle: -cruise, angle: back };
+  let best = null;
+  for (const direction of [forward, back]) {
+    const leaning = preferAngle != null
+      && Math.abs(normalizeAngle(preferAngle - direction)) < Math.PI / 2 ? 1 : 0;
+    for (const length of skill.steps) {
+      if (!standable(self, alongHull(self, direction, length), walls)) continue;
+      const hit = firstHit(self, direction, length, speed, threats, graze);
+      const score = hit === Infinity ? 1000 - length + leaning : hit;
+      if (!best || score > best.score) best = { direction, score, hit };
     }
-    return { turn: 0, throttle: cruise, angle: forward };
+  }
+  if (best && best.hit === Infinity) {
+    const reverse = best.direction !== forward;
+    return { turn: 0, throttle: reverse ? -skill.cruise : skill.cruise, angle: best.direction };
   }
   let turn = 1;
   if (preferAngle != null) {
     turn = normalizeAngle(preferAngle - forward) >= 0 ? 1 : -1;
   } else {
-    const clockwise = alongHull(self, normalizeAngle(forward + 0.7), 28);
-    const counter = alongHull(self, normalizeAngle(forward - 0.7), 28);
-    const clockMiss = Math.min(...threats.map((shot) => shotLineMiss(clockwise, shot)));
-    const counterMiss = Math.min(...threats.map((shot) => shotLineMiss(counter, shot)));
-    if (counterMiss > clockMiss) turn = -1;
+    const clockwise = firstHit(self, normalizeAngle(forward + 0.7), 28, speed, threats, graze);
+    const counter = firstHit(self, normalizeAngle(forward - 0.7), 28, speed, threats, graze);
+    if (counter > clockwise) turn = -1;
   }
   return { turn, throttle: 0, angle: normalizeAngle(forward + turn * 0.7) };
 }
 
-function segmentClears(from, to, threats) {
-  for (let step = 0; step <= 4; step += 1) {
-    const t = step / 4;
-    const point = {
-      x: from.x + (to.x - from.x) * t,
-      y: from.y + (to.y - from.y) * t,
-    };
-    if (!pointClears(point, threats)) return false;
-  }
-  return true;
+export function sideOnHeading(self, target) {
+  const bearing = angleTo(self.x, self.y, target.x, target.y);
+  const left = normalizeAngle(bearing - Math.PI / 2);
+  const right = normalizeAngle(bearing + Math.PI / 2);
+  return Math.abs(normalizeAngle(left - self.heading)) <= Math.abs(normalizeAngle(right - self.heading))
+    ? left
+    : right;
 }
 
-function shotIntent(view, config, enemy, walls) {
-  const self = view.self;
-  const fallback = enemy ? angleTo(self.x, self.y, enemy.x, enemy.y) : self.turret;
-  if (!enemy) return { aim: self.turret, fire: false };
-  const solution = shotSolution(self, enemy, walls, config.allowBank === true);
-  const aim = solution ?? fallback;
-  const settle = config.patient ? 0.2 : 0.05;
-  if (solution == null) {
-    config.aimLock?.ready(view.time, null, settle);
-    return { aim, fire: false };
-  }
-  const limit = config.patient ? 0.32 : 0.55;
-  const aligned = Math.abs(normalizeAngle(solution - self.turret)) < limit;
-  const held = config.aimLock ? config.aimLock.ready(view.time, solution, settle) : aligned;
-  const fire = view.time >= OPENING_FIRE_DELAY && self.cooldown <= 0 && aligned && held;
-  return { aim, fire };
-}
-
-function cruiseThrottle(config) {
-  const throttle = Number(config.throttle);
-  return Number.isFinite(throttle) ? Math.max(0, Math.min(1, throttle)) : 1;
-}
-
-export function decideCombat(view, config) {
+export function engagePlan(view, target, { holdRange = 400, minRoom = 30 } = {}) {
   const self = view.self;
   const walls = view.map?.walls ?? [];
-  const enemy = nearestEnemy(view);
-  const intent = shotIntent(view, config, enemy, walls);
-  const threats = collectThreats(self, view.bullets, walls);
-  const living = view.tanks.filter((tank) => tank.id !== self.id && tank.alive).length;
-  const camping = config.campUntil && view.time < config.campUntil && living > 2;
-  const intruder = camping && campIntruder(self, enemy);
-  const holdingCamp = camping && !intruder;
-  const destination = holdingCamp ? null : (breakOrbit(view, config) ?? config.goal ?? enemy);
-  let routePoint = null;
-  if (destination && config.navigator) {
-    routePoint = safeDrivePoint(self, config.navigator.next(self, destination, view.map));
-  }
+  const room = walls.length ? clearance(self.x, self.y, walls) : Infinity;
+  const line = hasDirectLine(self, target, walls) && distance(self, target) < holdRange && room > minRoom;
+  if (line) return { target, hold: true, face: sideOnHeading(self, target) };
+  return { target, goal: target };
+}
 
-  if (threats.length && config.dodge) {
-    if (!pointClears(self, threats)) {
-      const dodge = hullDodge(self, threats, walls, cruiseThrottle(config), config.dodge.prefer?.() ?? null);
-      config.dodge.note?.(dodge.angle);
-      return holdBelowCeiling(self, {
-        turn: dodge.turn,
-        throttle: dodge.throttle,
-        aim: intent.aim,
-        fire: intent.fire,
-      });
-    }
-    if (routePoint && !segmentClears(self, routePoint, threats)) {
-      return holdBelowCeiling(self, { turn: 0, throttle: 0, aim: intent.aim, fire: intent.fire });
+const spotCache = new Map();
+
+export function spotCandidates(walls) {
+  const key = walls.map((wall) => `${wall.x1},${wall.y1},${wall.x2},${wall.y2}`).join(';');
+  if (spotCache.has(key)) return spotCache.get(key);
+  const spots = [];
+  const offsets = [[0, 0], [34, 0], [-34, 0], [0, 34], [0, -34]];
+  for (let col = 0; col < 10; col += 1) {
+    for (let row = 0; row < 5; row += 1) {
+      const center = { x: (col + 0.5) * CELL, y: ORIGIN_Y + (row + 0.5) * CELL };
+      if (center.x > 1080) continue;
+      if (cellOpenings(center, walls) <= 1) continue;
+      for (const [dx, dy] of offsets) {
+        const spot = { x: center.x + dx, y: center.y + dy };
+        const room = walls.length ? clearance(spot.x, spot.y, walls) : Infinity;
+        if (room < 26) continue;
+        spots.push({ ...spot, room });
+      }
     }
   }
+  spotCache.set(key, spots);
+  return spots;
+}
 
-  if (holdingCamp) {
-    return {
-      turn: turnToward(self.heading, Math.PI / 2, 0.5),
+export function chooseSpot(view, score) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const spot of spotCandidates(view.map?.walls ?? [])) {
+    const value = score(spot);
+    if (value == null || value >= bestScore) continue;
+    bestScore = value;
+    best = spot;
+  }
+  return best;
+}
+
+export function decideCombat(view, mind, skill, plan = {}) {
+  perceive(view, mind);
+  const self = view.self;
+  const walls = view.map?.walls ?? [];
+  const target = plan.target ?? null;
+  const intent = shotIntent(view, mind, skill, target, walls);
+
+  let threats = collectThreats(self, view.bullets, walls, skill.threat, target?.id ?? null);
+  if (threats.length) {
+    if (mind.threatSince == null) mind.threatSince = view.time;
+    if (view.time - mind.threatSince < (skill.threat.react ?? 0)) threats = [];
+  } else {
+    mind.threatSince = null;
+  }
+
+  const goal = plan.hold ? null : plan.goal ?? null;
+  const routePoint = goal ? safeDrivePoint(self, mind.navigator.next(self, goal, view.map)) : null;
+
+  if (threats.length) {
+    const speed = skill.cruise * MAX_SPEED;
+    const graze = skill.threat.graze;
+    const stay = firstHit(self, 0, 0, speed, threats, graze);
+    let moving = false;
+    if (routePoint) {
+      const bearing = angleTo(self.x, self.y, routePoint.x, routePoint.y);
+      moving = Math.abs(normalizeAngle(bearing - self.heading)) < 0.6;
+    }
+    const plannedHit = moving
+      ? firstHit(self, self.heading, Math.min(distance(self, routePoint), speed * 0.8), speed, threats, graze)
+      : stay;
+    if (plannedHit < Infinity) {
+      if (stay === Infinity) {
+        return holdBelowCeiling(self, { turn: 0, throttle: 0, aim: intent.aim, fire: intent.fire });
+      }
+      const dodge = hullDodge(self, threats, walls, skill, mind.dodge.prefer());
+      mind.dodge.note(dodge.angle);
+      mind.lastDodgeAt = view.time;
+      return holdBelowCeiling(self, { turn: dodge.turn, throttle: dodge.throttle, aim: intent.aim, fire: intent.fire });
+    }
+  }
+
+  if (plan.hold || !routePoint) {
+    const face = plan.face ?? self.heading;
+    return holdBelowCeiling(self, {
+      turn: turnToward(self.heading, face, 0.5),
       throttle: 0,
       aim: intent.aim,
       fire: intent.fire,
-    };
-  }
-
-  if (!destination || !config.navigator || !routePoint) {
-    return { turn: 0, throttle: 0, aim: intent.aim, fire: intent.fire };
+    });
   }
   const gap = distance(self, routePoint);
-  const movement = driveToward(
-    self,
-    routePoint,
-    gap < 24 ? 0 : cruiseThrottle(config),
-    config.turnScale ?? 0.48,
-  );
+  const movement = driveToward(self, routePoint, gap < 24 ? 0 : skill.cruise, skill.turnScale);
   return holdBelowCeiling(self, { ...movement, aim: intent.aim, fire: intent.fire });
 }

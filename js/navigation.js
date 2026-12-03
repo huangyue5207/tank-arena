@@ -110,6 +110,12 @@ function stepCost(cell) {
   return cell.row === 0 ? 5 : 1;
 }
 
+export function cellOpenings(point, walls) {
+  const cell = cellForPoint(point.x, point.y);
+  const center = cellCenter(cell);
+  return neighbors(cell).filter((next) => isSegmentClear(center, cellCenter(next), walls)).length;
+}
+
 export function findPath(start, goal, map) {
   const startCell = cellForPoint(start.x, start.y);
   const goalCell = cellForPoint(goal.x, goal.y);
