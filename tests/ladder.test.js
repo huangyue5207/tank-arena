@@ -231,7 +231,29 @@ test('doubao keeps walking its plan for a beat before fighting a tank in view', 
   const beat = clampCommand(script.update(view({ self, others: [enemy], time: 2.3 })));
   const later = clampCommand(script.update(view({ self, others: [enemy], time: 2.7 })));
   assert.ok(first.turn > 0.5 && beat.turn > 0.5, 'doubao keeps heading for its next waypoint at first');
-  assert.ok(later.turn < -0.5, 'the patrol then yields to the tank in view');
+  assert.ok(Math.abs(later.throttle) < 0.2, 'the fight is a stop to shoot, not a charge at the tank above');
+  assert.ok(Math.abs(later.aim + Math.PI / 2) < 0.35, 'the turret still takes the enemy in view');
+});
+
+test('deepseek keeps its distance instead of charging', () => {
+  const script = createDeepseek({ id: 'deepseek', name: 'deepseek' });
+  const close = tank('deepseek', 400, 350, { heading: 0, turret: 0 });
+  const near = tank('gpt', 560, 350);
+  const backing = clampCommand(script.update(view({ self: close, others: [near], time: 1 })));
+  assert.ok(backing.throttle <= 0.05, 'a tank already in range does not drive closer');
+  const aimed = { ...close, turret: backing.aim };
+  const shot = clampCommand(script.update(view({ self: aimed, others: [near], time: 1.2 })));
+  assert.equal(shot.fire, true, 'ranging still shoots an enemy in view');
+  assert.ok(shot.throttle <= 0.05);
+
+  const far = createDeepseek({ id: 'deepseek', name: 'deepseek' });
+  const held = clampCommand(far.update(view({
+    self: tank('deepseek', 200, 350, { heading: 0, turret: 0 }),
+    others: [tank('gpt', 760, 350)],
+    time: 1,
+  })));
+  assert.ok(Math.abs(held.throttle) < 0.2, 'a clear long shot is not a reason to close');
+  assert.ok(Math.abs(held.aim) < 0.2);
 });
 
 test('gpt leaves the top row through the lower corridor instead of the top wall', () => {

@@ -408,6 +408,75 @@ export function sideOnHeading(self, target) {
     : right;
 }
 
+const TOO_CLOSE = 220;
+const PREFERRED_RANGE = 340;
+
+function samePoint(goal, target) {
+  if (!goal || !target) return false;
+  return goal === target || (goal.x === target.x && goal.y === target.y);
+}
+
+function standOff(self, target, dist) {
+  const away = angleTo(target.x, target.y, self.x, self.y);
+  return {
+    x: target.x + Math.cos(away) * dist,
+    y: target.y + Math.sin(away) * dist,
+  };
+}
+
+function underFire(view) {
+  const self = view.self;
+  const walls = view.map?.walls ?? [];
+  const reach = shotRange();
+  return (view.bullets ?? []).some((bullet) => (
+    bullet
+    && distance(bullet, self) < reach
+    && isSegmentClear(bullet, self, walls)
+  ));
+}
+
+export function rangedPlan(view, target) {
+  const self = view.self;
+  const walls = view.map?.walls ?? [];
+  const gap = distance(self, target);
+  const line = hasDirectLine(self, target, walls);
+  const incoming = underFire(view);
+  const exposed = exposure(view, self, [target.id]) >= 1;
+  if (line && gap >= TOO_CLOSE && gap <= shotRange() && !exposed && !incoming) {
+    return { target, hold: true, face: sideOnHeading(self, target) };
+  }
+
+  const opening = gap < TOO_CLOSE;
+  const spot = chooseSpot(view, (candidate) => {
+    const travel = distance(self, candidate);
+    if (travel < 36 || travel > 520) return null;
+    const range = distance(candidate, target);
+    if (opening) {
+      if (range < gap + 60) return null;
+    } else if (range < 240 || range > 480) {
+      return null;
+    }
+    const sees = isSegmentClear(candidate, target, walls);
+    if (!sees && !incoming) return null;
+    let value = travel * 0.45 + Math.abs(range - PREFERRED_RANGE) * 0.3;
+    value += exposure(view, candidate, [target.id]) * 240;
+    if (sees) value -= 90;
+    else value += 120;
+    if (candidate.room < 50) value -= 50;
+    if (candidate.room > 80) value += 35;
+    for (const bullet of view.bullets ?? []) {
+      if (!bullet || distance(bullet, self) > shotRange()) continue;
+      if (!isSegmentClear(bullet, candidate, walls)) value -= 70;
+    }
+    return value;
+  });
+  if (spot) return { target, goal: spot, retreat: opening };
+  if (line && gap >= TOO_CLOSE) {
+    return { target, hold: true, face: sideOnHeading(self, target) };
+  }
+  return { target, goal: standOff(self, target, PREFERRED_RANGE), retreat: opening };
+}
+
 export function engagePlan(view, target, { holdRange = 400, minRoom = 30 } = {}) {
   const self = view.self;
   const walls = view.map?.walls ?? [];
@@ -458,6 +527,7 @@ export function decideCombat(view, mind, skill, plan = {}) {
   const self = view.self;
   const walls = view.map?.walls ?? [];
   const target = plan.target ?? null;
+  const action = target && samePoint(plan.goal, target) ? rangedPlan(view, target) : plan;
   const intent = shotIntent(view, mind, skill, target, walls);
 
   let threats = collectThreats(self, view.bullets, walls, skill.threat, target?.id ?? null);
@@ -468,7 +538,7 @@ export function decideCombat(view, mind, skill, plan = {}) {
     mind.threatSince = null;
   }
 
-  const goal = plan.hold ? null : plan.goal ?? null;
+  const goal = action.hold ? null : action.goal ?? null;
   const routePoint = goal ? safeDrivePoint(self, mind.navigator.next(self, goal, view.map)) : null;
 
   if (threats.length) {
@@ -494,8 +564,8 @@ export function decideCombat(view, mind, skill, plan = {}) {
     }
   }
 
-  if (plan.hold || !routePoint) {
-    const face = plan.face ?? self.heading;
+  if (action.hold || !routePoint) {
+    const face = action.face ?? self.heading;
     return holdBelowCeiling(self, {
       turn: turnToward(self.heading, face, 0.5),
       throttle: 0,
@@ -504,6 +574,16 @@ export function decideCombat(view, mind, skill, plan = {}) {
     });
   }
   const gap = distance(self, routePoint);
+  const bearing = angleTo(self.x, self.y, routePoint.x, routePoint.y);
+  const behind = Math.abs(normalizeAngle(bearing - self.heading)) > Math.PI * 0.6;
+  if (action.retreat && behind) {
+    return holdBelowCeiling(self, {
+      turn: turnToward(self.heading, bearing, skill.turnScale ?? 0.5),
+      throttle: 0,
+      aim: intent.aim,
+      fire: intent.fire,
+    });
+  }
   const movement = driveToward(self, routePoint, gap < 24 ? 0 : skill.cruise, skill.turnScale);
   return holdBelowCeiling(self, { ...movement, aim: intent.aim, fire: intent.fire });
 }
