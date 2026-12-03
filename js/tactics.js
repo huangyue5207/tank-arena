@@ -5,6 +5,7 @@ import {
   isSegmentClear,
   normalizeAngle,
   safeDrivePoint,
+  turnToward,
 } from './navigation.js';
 
 export const OPENING_FIRE_DELAY = 0.8;
@@ -162,14 +163,6 @@ export function imminentThreat(self, bullets, walls) {
   return best;
 }
 
-function enemyHasLineOfSight(self, tanks, walls) {
-  return (tanks ?? []).some((enemy) => (
-    enemy?.alive
-    && enemy.id !== self.id
-    && isSegmentClear(self, enemy, walls)
-  ));
-}
-
 function sidestepScore(self, direction, walls) {
   let best = -1;
   for (const travel of [36, 78]) {
@@ -183,6 +176,13 @@ function sidestepScore(self, direction, walls) {
     best = Math.max(best, travel / 78);
   }
   return best;
+}
+
+function holdBelowCeiling(self, command) {
+  if (self.y < 112 && Math.sin(self.heading) < -0.2) {
+    return { ...command, throttle: 0 };
+  }
+  return command;
 }
 
 function dodgeDirection(self, bullet, walls) {
@@ -214,18 +214,17 @@ export function decideCombat(view, config) {
       1,
       0.35,
     );
-    return {
+    return holdBelowCeiling(self, {
       ...movement,
       aim: enemy ? angleTo(self.x, self.y, enemy.x, enemy.y) : self.turret,
       fire: false,
-    };
+    });
   }
 
   const living = view.tanks.filter((tank) => tank.id !== self.id && tank.alive).length;
-  const exposed = enemyHasLineOfSight(self, view.tanks, walls);
-  if (config.campUntil && view.time < config.campUntil && living > 2 && !exposed) {
+  if (config.campUntil && view.time < config.campUntil && living > 2) {
     return {
-      turn: self.y < 108 ? 1 : 0,
+      turn: turnToward(self.heading, Math.PI / 2, 0.5),
       throttle: 0,
       aim: enemy ? angleTo(self.x, self.y, enemy.x, enemy.y) : self.turret,
       fire: false,
@@ -266,9 +265,9 @@ export function decideCombat(view, config) {
   const aim = solution ?? (enemy ? angleTo(self.x, self.y, enemy.x, enemy.y) : self.turret);
   const aligned = Math.abs(normalizeAngle(aim - self.turret)) < 0.18;
   const held = config.aimLock ? config.aimLock.ready(view.time, solution) : solution != null;
-  return {
+  return holdBelowCeiling(self, {
     ...movement,
     aim,
     fire: held && view.time >= OPENING_FIRE_DELAY && self.cooldown <= 0 && aligned,
-  };
+  });
 }

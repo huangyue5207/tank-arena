@@ -15,7 +15,7 @@ export function createScript(agent) {
         navigator,
         dodge,
         goal: hunting ? null : RALLY,
-        campUntil: 8,
+        campUntil: 5,
         throttle: 0.85,
         turnScale: 0.45,
         allowBank: false,
