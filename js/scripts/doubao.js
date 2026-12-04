@@ -31,6 +31,13 @@ const SHAFT_EXIT = { x: 900, y: 110 };
 const STICK_TO_PLAN = 0.5;
 const RETARGET_EVERY = 2.5;
 const GIVE_UP_FIGHT = 1.5;
+const BOUNCE_ROLL_EVERY = 0.45;
+const MOVE_STEP = 0.35;
+
+export function movingBounceDepth(rng, moved, previous = 0) {
+  if (!moved) return previous;
+  return rng() < 0.5 ? 0 : 1;
+}
 
 function distance(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -56,6 +63,28 @@ export function createScript(agent, skill = SKILL) {
   let noticedAt = null;
   let fighting = false;
   let lastSeenAt = -Infinity;
+  let bounceDepth = 0;
+  let rolledAt = -Infinity;
+  let lastX = null;
+  let lastY = null;
+
+  function liveSkill(self, time) {
+    const moved = lastX != null && Math.hypot(self.x - lastX, self.y - lastY) > MOVE_STEP;
+    if (moved && time - rolledAt >= BOUNCE_ROLL_EVERY) {
+      bounceDepth = movingBounceDepth(mind.rng, true, bounceDepth);
+      rolledAt = time;
+    }
+    lastX = self.x;
+    lastY = self.y;
+    return {
+      ...skill,
+      threat: {
+        ...skill.threat,
+        bounce: bounceDepth > 0,
+        bounceDepth,
+      },
+    };
+  }
 
   function nearestWaypoint(self) {
     let best = 0;
@@ -86,7 +115,7 @@ export function createScript(agent, skill = SKILL) {
       if (index == null) index = nearestWaypoint(self);
       if (inShaft(self)) {
         const target = nearestEnemy(view);
-        return decideCombat(view, mind, skill, { target, goal: SHAFT_EXIT });
+        return decideCombat(view, mind, liveSkill(self, view.time), { target, goal: SHAFT_EXIT });
       }
       let waypoint = ROUTE[index];
       if (distance(self, waypoint) < 42) {
@@ -111,7 +140,7 @@ export function createScript(agent, skill = SKILL) {
         index = nearestWaypoint(self);
         waypoint = ROUTE[index];
       }
-      return decideCombat(view, mind, skill, { target, goal: fighting ? target : waypoint });
+      return decideCombat(view, mind, liveSkill(self, view.time), { target, goal: fighting ? target : waypoint });
     },
   };
 }

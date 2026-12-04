@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { WALLS } from '../js/map.js';
+import { WALLS, mulberry32 } from '../js/map.js';
 import {
   BULLET_MAX_LIFE,
   BULLET_RADIUS,
   BULLET_SPEED,
   FIRE_COOLDOWN,
-  MAX_RICOCHETS,
   MAX_SPEED,
 } from '../js/physics.js';
 import { clampCommand } from '../js/script-runtime.js';
@@ -15,7 +14,7 @@ import { createScript as createClaude, SKILL as CLAUDE } from '../js/scripts/cla
 import { createScript as createGemini, SKILL as GEMINI } from '../js/scripts/gemini.js';
 import { createScript as createGpt, SKILL as GPT } from '../js/scripts/gpt.js';
 import { createScript as createDeepseek, SKILL as DEEPSEEK } from '../js/scripts/deepseek.js';
-import { createScript as createDoubao, SKILL as DOUBAO } from '../js/scripts/doubao.js';
+import { createScript as createDoubao, movingBounceDepth, SKILL as DOUBAO } from '../js/scripts/doubao.js';
 import { bankShots, collectThreats, OPENING_FIRE_DELAY } from '../js/tactics.js';
 
 const LADDER = [
@@ -97,10 +96,11 @@ test('every tank predicts ricochets about three seconds out', () => {
   assert.equal(DOUBAO.threat.bounceHorizon, 2.6);
   assert.equal(DOUBAO.threat.react, 0.1);
   assert.equal(CLAUDE.threat.maxThreats, 12);
-  assert.equal(CLAUDE.threat.bounceDepth, MAX_RICOCHETS);
-  for (const skill of [GEMINI, GPT, DEEPSEEK, DOUBAO]) {
-    assert.ok(skill.threat.bounceDepth == null || skill.threat.bounceDepth <= 1);
-  }
+  assert.equal(CLAUDE.threat.bounceDepth, 3);
+  assert.equal(GEMINI.threat.bounceDepth, 2);
+  assert.equal(GPT.threat.bounceDepth, 1);
+  assert.equal(DEEPSEEK.threat.bounceDepth, 1);
+  assert.equal(DOUBAO.threat.bounceDepth, undefined);
   assert.equal(GEMINI.threat.maxThreats, 11);
   assert.equal(GPT.threat.maxThreats, 11);
   assert.equal(DEEPSEEK.threat.maxThreats, 10);
@@ -130,21 +130,70 @@ test('a bounce that hits another wall before the tank is not a threat', () => {
   assert.deepEqual(throughWall, [], 'a ricochet was predicted to hit through the blocking wall');
 });
 
-test('claude follows a later ricochet that the others never see', () => {
+test('bounce look-ahead follows the depth ladder', () => {
   const walls = [
     { x1: 500, y1: 0, x2: 500, y2: 250 },
     { x1: 200, y1: 300, x2: 450, y2: 300 },
   ];
   const self = { id: 'claude', x: 220, y: 220 };
   const bullet = { x: 428, y: 28, vx: 180, vy: 180, ownerId: 'gpt', bounces: 0 };
-  const claude = collectThreats(self, [bullet], walls, CLAUDE.threat, 'gpt');
-  const later = claude.find((shot) => shot.start > 1);
-  assert.ok(later, 'claude missed the bounce after the first');
-  assert.ok(later.time < CLAUDE.threat.bounceHorizon);
-  assert.ok(Math.hypot(later.x - 300, later.y - 300) < 2);
-  for (const [id, skill] of [['gemini', GEMINI], ['gpt', GPT], ['deepseek', DEEPSEEK], ['doubao', DOUBAO]]) {
+  for (const [id, skill] of [['claude', CLAUDE], ['gemini', GEMINI]]) {
+    const threats = collectThreats(self, [bullet], walls, skill.threat, 'gpt');
+    const later = threats.find((shot) => shot.start > 1);
+    assert.ok(later, `${id} missed the second bounce`);
+    assert.ok(later.time < skill.threat.bounceHorizon);
+    assert.ok(Math.hypot(later.x - 300, later.y - 300) < 2);
+  }
+  for (const [id, skill] of [['gpt', GPT], ['deepseek', DEEPSEEK], ['doubao', DOUBAO]]) {
     const threats = collectThreats(self, [bullet], walls, skill.threat, 'gpt');
     assert.ok(threats.every((shot) => shot.start < 0.5), `${id} followed a later ricochet`);
+  }
+});
+
+test('doubao rerolls bounce look-ahead between 0 and 1 while moving', () => {
+  const seen = new Set();
+  let depth = 0;
+  const rng = mulberry32(7);
+  for (let i = 0; i < 40; i += 1) {
+    depth = movingBounceDepth(rng, true, depth);
+    assert.ok(depth === 0 || depth === 1);
+    seen.add(depth);
+  }
+  assert.equal(seen.size, 2);
+  assert.equal(movingBounceDepth(rng, false, 1), 1);
+
+  const walls = [{ x1: 200, y1: 160, x2: 700, y2: 160 }];
+  const enemy = tank('gpt', 1000, 560);
+  const calm = createDoubao(tank('doubao', 300, 350));
+  const alert = createDoubao(tank('doubao', 300, 350));
+  let same = 0;
+  let different = 0;
+  for (let i = 0; i < 180; i += 1) {
+    const time = i / 60;
+    const self = tank('doubao', 300 + i * 1.5, 350, { heading: 0 });
+    const bullet = { x: self.x, y: 220, vx: 0, vy: -180, ownerId: 'gpt', bounces: 0, age: 0 };
+    const plain = calm.update(view({ self, others: [enemy], walls, time }));
+    const warned = alert.update(view({
+      self, others: [enemy], walls, time, bullets: [bullet],
+    }));
+    if (plain.turn === warned.turn && plain.throttle === warned.throttle) same += 1;
+    else different += 1;
+  }
+  assert.ok(same > 0, 'a moving doubao never ignored the bounce');
+  assert.ok(different > 0, 'a moving doubao never read the bounce');
+
+  const still = createDoubao(tank('doubao', 300, 350));
+  const quiet = createDoubao(tank('doubao', 300, 350));
+  const parked = tank('doubao', 300, 350, { heading: 0 });
+  const parkedBullet = { x: 300, y: 220, vx: 0, vy: -180, ownerId: 'gpt', bounces: 0, age: 0 };
+  for (let i = 0; i < 30; i += 1) {
+    const time = 2 + i / 60;
+    const plain = quiet.update(view({ self: parked, others: [enemy], walls, time }));
+    const warned = still.update(view({
+      self: parked, others: [enemy], walls, time, bullets: [parkedBullet],
+    }));
+    assert.equal(warned.turn, plain.turn);
+    assert.equal(warned.throttle, plain.throttle);
   }
 });
 

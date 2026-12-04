@@ -9,7 +9,7 @@ import {
 export const SKILL = Object.freeze({
   cruise: 1,
   turnScale: 0.4,
-  threat: Object.freeze({ horizon: 3.0, width: 52, graze: 22, bounce: true, bounceHorizon: 3.0, maxThreats: 10, react: 0 }),
+  threat: Object.freeze({ horizon: 3.0, width: 52, graze: 22, bounce: true, bounceHorizon: 3.0, bounceDepth: 1, maxThreats: 10, react: 0 }),
   bank: Object.freeze({ minQuality: 0.8, minIncidence: 0.85, maxLength: 240 }),
   fire: Object.freeze({ settle: 0.03, limit: 0.6, noise: 0.04, lead: 0, pocket: 3 }),
   steps: Object.freeze([12, 20, 28, 36, 44]),

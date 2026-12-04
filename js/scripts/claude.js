@@ -1,4 +1,3 @@
-import { MAX_RICOCHETS } from '../physics.js';
 import { angleTo, isSegmentClear, normalizeAngle } from '../navigation.js';
 import { clearance } from '../map.js';
 import {
@@ -18,7 +17,7 @@ import {
 export const SKILL = Object.freeze({
   cruise: 1,
   turnScale: 0.42,
-  threat: Object.freeze({ horizon: 3.2, width: 58, graze: 24, bounce: true, bounceHorizon: 3.2, bounceDepth: MAX_RICOCHETS, maxThreats: 12, react: 0 }),
+  threat: Object.freeze({ horizon: 3.2, width: 58, graze: 24, bounce: true, bounceHorizon: 3.2, bounceDepth: 3, maxThreats: 12, react: 0 }),
   bank: Object.freeze({ minQuality: 0.72, minIncidence: 0.5, maxLength: 900 }),
   caution: true,
   fire: Object.freeze({ settle: 0.1, limit: 0.3, noise: 0, lead: 0.7, pocket: 5 }),
