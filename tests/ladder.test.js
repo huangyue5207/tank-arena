@@ -112,6 +112,24 @@ test('every tank predicts ricochets about three seconds out', () => {
   assert.ok(DOUBAO.threat.horizon < DEEPSEEK.threat.horizon);
 });
 
+test('a bounce that hits another wall before the tank is not a threat', () => {
+  const walls = [
+    { x1: 220, y1: 0, x2: 220, y2: 400 },
+    { x1: 240, y1: 190, x2: 360, y2: 190 },
+  ];
+  const self = { id: 'claude', x: 300, y: 210 };
+  const bullet = { x: 400, y: 80, vx: -180, vy: 90, ownerId: 'gpt', bounces: 0, age: 0 };
+  const threats = collectThreats(self, [bullet], walls, CLAUDE.threat, 'gpt');
+  const throughWall = threats.filter((shot) => {
+    if (shot.start < 0.2) return false;
+    const speed = Math.hypot(shot.vx, shot.vy) || 1;
+    const along = ((self.x - shot.x) * shot.vx + (self.y - shot.y) * shot.vy) / (speed * speed);
+    const miss = Math.hypot(self.x - (shot.x + shot.vx * along), self.y - (shot.y + shot.vy * along));
+    return miss <= 20;
+  });
+  assert.deepEqual(throughWall, [], 'a ricochet was predicted to hit through the blocking wall');
+});
+
 test('claude follows a later ricochet that the others never see', () => {
   const walls = [
     { x1: 500, y1: 0, x2: 500, y2: 250 },

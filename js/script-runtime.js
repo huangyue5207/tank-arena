@@ -55,6 +55,7 @@ export function buildTankView(world, tankId) {
       vx: b.vx,
       vy: b.vy,
       bounces: b.bounces,
+      age: b.age,
       ownerId: b.ownerId,
     })),
     map: {

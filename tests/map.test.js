@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TANK_RADIUS, WORLD_WIDTH, WORLD_HEIGHT, closestPointOnSegment } from '../js/physics.js';
+import { isSegmentClear } from '../js/navigation.js';
 import {
   CELL,
   ORIGIN_Y,
@@ -114,6 +115,19 @@ test('assignSpawns scatters a fresh layout for every seed', () => {
     homes.some((home) => Math.hypot(first[def.id].x - home.x, first[def.id].y - home.y) <= 12)
   ));
   assert.ok(parkedOnClassic.length < 5, 'a match still reused every classic pocket');
+});
+
+test('assignSpawns keeps close tanks behind walls when the maze allows it', () => {
+  let isolated = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const spawns = assignSpawns(seed);
+    const points = TANK_DEFS.map((def) => spawns[def.id]);
+    const exposed = points.some((point, index) => points.slice(index + 1).some((other) => (
+      Math.hypot(point.x - other.x, point.y - other.y) < 400 && isSegmentClear(point, other, WALLS)
+    )));
+    if (!exposed) isolated += 1;
+  }
+  assert.ok(isolated >= 36, `only ${isolated}/40 spawns broke close sightlines`);
 });
 
 test('jitterSpawn falls back to the original slot when the room is tight', () => {

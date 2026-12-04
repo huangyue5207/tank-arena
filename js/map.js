@@ -117,13 +117,65 @@ function hypot(a, b) {
 }
 
 const SPREAD_STEPS = [260, 220, 180, 140, MIN_SPAWN_GAP];
+const CLOSE_SIGHT = 400;
+const SEG_EPSILON = 1e-8;
+
+function orientation(a, b, c) {
+  const value = (b.y - a.y) * (c.x - b.x) - (b.x - a.x) * (c.y - b.y);
+  if (Math.abs(value) <= SEG_EPSILON) return 0;
+  return value > 0 ? 1 : 2;
+}
+
+function onSegment(a, b, c) {
+  return (
+    b.x <= Math.max(a.x, c.x) + SEG_EPSILON
+    && b.x + SEG_EPSILON >= Math.min(a.x, c.x)
+    && b.y <= Math.max(a.y, c.y) + SEG_EPSILON
+    && b.y + SEG_EPSILON >= Math.min(a.y, c.y)
+  );
+}
+
+function segmentsIntersect(a, b, c, d) {
+  const first = orientation(a, b, c);
+  const second = orientation(a, b, d);
+  const third = orientation(c, d, a);
+  const fourth = orientation(c, d, b);
+  if (first !== second && third !== fourth) return true;
+  if (first === 0 && onSegment(a, c, b)) return true;
+  if (second === 0 && onSegment(a, d, b)) return true;
+  if (third === 0 && onSegment(c, a, d)) return true;
+  if (fourth === 0 && onSegment(c, b, d)) return true;
+  return false;
+}
+
+function sightBlocked(a, b, walls) {
+  return walls.some((wall) => segmentsIntersect(
+    a,
+    b,
+    { x: wall.x1, y: wall.y1 },
+    { x: wall.x2, y: wall.y2 },
+  ));
+}
+
+function closeAndVisible(a, b, walls) {
+  return hypot(a, b) < CLOSE_SIGHT && !sightBlocked(a, b, walls);
+}
 
 function pickSpread(rng) {
+  const covered = pickSeparated(rng, true);
+  if (covered) return covered;
+  return pickSeparated(rng, false);
+}
+
+function pickSeparated(rng, breakCloseSight) {
   for (const spread of SPREAD_STEPS) {
     for (let attempt = 0; attempt < 40; attempt += 1) {
       const chosen = [];
       while (chosen.length < TANK_DEFS.length) {
-        const open = FREE_POINTS.filter((point) => chosen.every((other) => hypot(point, other) >= spread));
+        const open = FREE_POINTS.filter((point) => chosen.every((other) => (
+          hypot(point, other) >= spread
+          && (!breakCloseSight || !closeAndVisible(point, other, WALLS))
+        )));
         if (!open.length) break;
         chosen.push(open[Math.floor(rng() * open.length)]);
       }

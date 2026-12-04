@@ -212,6 +212,30 @@ test('a head-on bullet is slipped at cruise speed instead of a halt-and-dash', (
   assert.ok(Math.abs(claude.y - 350) <= 70, `slid ${Math.abs(claude.y - 350).toFixed(0)}px off the line`);
 });
 
+test('walled-off tanks advance and shoot instead of freezing in a corridor', () => {
+  const world = createWorld({
+    tanks: [
+      { id: 'gpt', name: 'gpt', color: '#e53935', x: 180, y: 110, heading: 1 },
+      { id: 'claude', name: 'claude', color: '#43a047', x: 1020, y: 560, heading: Math.PI },
+    ],
+    walls: getWalls(),
+  });
+  const runtime = createRuntime({ gpt: createGpt, claude: createClaude });
+  const start = new Map(world.tanks.map((tank) => [tank.id, { x: tank.x, y: tank.y }]));
+  let fires = 0;
+  for (let step = 0; step < 12 * 60; step += 1) {
+    for (const event of stepWorld(world, stepScripts(runtime, world), TICK_DT)) {
+      if (event.type === 'fire') fires += 1;
+    }
+  }
+  for (const tank of world.tanks) {
+    const from = start.get(tank.id);
+    const moved = Math.hypot(tank.x - from.x, tank.y - from.y);
+    assert.ok(moved > 120, `${tank.id} only moved ${moved.toFixed(0)}px while the other tank was behind walls`);
+  }
+  assert.ok(fires >= 1, 'neither tank opened fire after closing the gap');
+});
+
 test('most opening matches last long enough for routes to matter', () => {
   const game = createGame();
   const durations = [];

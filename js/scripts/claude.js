@@ -20,12 +20,12 @@ export const SKILL = Object.freeze({
   turnScale: 0.42,
   threat: Object.freeze({ horizon: 3.2, width: 58, graze: 24, bounce: true, bounceHorizon: 3.2, bounceDepth: MAX_RICOCHETS, maxThreats: 12, react: 0 }),
   bank: Object.freeze({ minQuality: 0.72, minIncidence: 0.5, maxLength: 900 }),
-  fire: Object.freeze({ settle: 0.1, limit: 0.3, noise: 0, lead: 0.7 }),
+  caution: true,
+  fire: Object.freeze({ settle: 0.1, limit: 0.3, noise: 0, lead: 0.7, pocket: 5 }),
   steps: Object.freeze([8, 12, 20, 28, 36, 44]),
 });
 
 const CROSSFIRE = 1.5;
-const AMBUSH = 3;
 
 function distance(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -50,7 +50,6 @@ export function createScript(agent, skill = SKILL) {
   let targetId = null;
   let targetAt = -Infinity;
   let spot = null;
-  let lastLineAt = 0;
 
   function pickTarget(view) {
     const current = findTank(view, targetId);
@@ -100,16 +99,7 @@ export function createScript(agent, skill = SKILL) {
       if (crossfire) {
         return decideCombat(view, mind, skill, { target, hold: true, face: sideOnHeading(self, target) });
       }
-      const plan = engagePlan(view, target, { holdRange: 440 });
-      if (plan.hold) lastLineAt = view.time;
-      const ambush = !plan.hold
-        && livingEnemies(view).length >= 2
-        && view.time - lastLineAt < AMBUSH
-        && exposure(view, self) === 0;
-      if (ambush) {
-        return decideCombat(view, mind, skill, { target, hold: true, face: sideOnHeading(self, target) });
-      }
-      return decideCombat(view, mind, skill, plan);
+      return decideCombat(view, mind, skill, engagePlan(view, target, { holdRange: 440 }));
     },
   };
 }

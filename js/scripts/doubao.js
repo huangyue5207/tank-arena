@@ -13,7 +13,7 @@ export const SKILL = Object.freeze({
   turnScale: 0.5,
   threat: Object.freeze({ horizon: 2.6, sideline: 0.8, width: 46, graze: 20, bounce: true, bounceHorizon: 2.6, maxThreats: 8, react: 0.1 }),
   bank: null,
-  fire: Object.freeze({ settle: 0.1, limit: 0.6, noise: 0.06, lead: 0 }),
+  fire: Object.freeze({ settle: 0.1, limit: 0.6, noise: 0.06, lead: 0, pocket: 2 }),
   steps: Object.freeze([20, 28, 40]),
 });
 
