@@ -1,0 +1,15 @@
+commit: 89b37742574728607fa3444eae3b9ff8f60c3dc3
+cache_bust: js/main.js?v=29
+on_page_version: v29
+source: https://codeload.github.com/huangyue5207/tank-arena/zip/89b37742574728607fa3444eae3b9ff8f60c3dc3
+method: zip file copy, not git clone
+zip_sha256: d56c67873a3b0d31ba2187849ab418cb6e4f9cc5fd48e689802f4a37bbfe5323
+downloaded_at: 2026-12-04 10:38:34 HKT
+previous_commit: b62bdfe2f0f932a8f2de22904417cc2f6c4d2c72
+previous_cache_bust: js/main.js?v=28
+earlier_commit: b9b96d06d506a8ec44ecb21ff08821ac0577e634
+earlier_cache_bust: js/main.js?v=16
+earlier_commit_v15: 90216e8452ddacb6ea63cc440b44ea9ad83af53f
+earlier_cache_bust_v15: js/main.js?v=15
+note: results/games.jsonl and series.jsonl are append-only across v=15, v=16, v=28, and v=29; split reports by sha / cacheBust
+note: seriesId 406 mixed v=16 and v=28 games (id reused). seriesId 428 is an incomplete v=28 fragment in games.jsonl only (games 1-33); it was not written to series.jsonl. After the v29 cutover the harness takes next seriesId as 1 + max(seriesId in series.jsonl, seriesId in games.jsonl) so 428 will not be reused.

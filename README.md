@@ -37,3 +37,5 @@ npm test
 ## 项目结构
 
 核心循环在 `js/game.js`，物理在 `js/physics.js`，迷宫在 `js/map.js`，共享走廊导航在 `js/navigation.js`，脚本运行时在 `js/script-runtime.js`，示例策略在 `js/scripts/`。
+
+观测对局与线上观察的快照在 [`docs/observations/README.md`](docs/observations/README.md)。
