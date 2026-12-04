@@ -7,6 +7,7 @@ import {
   BULLET_RADIUS,
   BULLET_SPEED,
   FIRE_COOLDOWN,
+  MAX_RICOCHETS,
   MAX_SPEED,
 } from '../js/physics.js';
 import { clampCommand } from '../js/script-runtime.js';
@@ -15,7 +16,7 @@ import { createScript as createGemini, SKILL as GEMINI } from '../js/scripts/gem
 import { createScript as createGpt, SKILL as GPT } from '../js/scripts/gpt.js';
 import { createScript as createDeepseek, SKILL as DEEPSEEK } from '../js/scripts/deepseek.js';
 import { createScript as createDoubao, SKILL as DOUBAO } from '../js/scripts/doubao.js';
-import { bankShots, OPENING_FIRE_DELAY } from '../js/tactics.js';
+import { bankShots, collectThreats, OPENING_FIRE_DELAY } from '../js/tactics.js';
 
 const LADDER = [
   ['claude', createClaude, CLAUDE],
@@ -96,6 +97,10 @@ test('every tank predicts ricochets about three seconds out', () => {
   assert.equal(DOUBAO.threat.bounceHorizon, 2.6);
   assert.equal(DOUBAO.threat.react, 0.1);
   assert.equal(CLAUDE.threat.maxThreats, 12);
+  assert.equal(CLAUDE.threat.bounceDepth, MAX_RICOCHETS);
+  for (const skill of [GEMINI, GPT, DEEPSEEK, DOUBAO]) {
+    assert.ok(skill.threat.bounceDepth == null || skill.threat.bounceDepth <= 1);
+  }
   assert.equal(GEMINI.threat.maxThreats, 11);
   assert.equal(GPT.threat.maxThreats, 11);
   assert.equal(DEEPSEEK.threat.maxThreats, 10);
@@ -105,6 +110,24 @@ test('every tank predicts ricochets about three seconds out', () => {
   assert.equal(DOUBAO.threat.sideline, 0.8);
   assert.deepEqual([...DOUBAO.steps], [20, 28, 40]);
   assert.ok(DOUBAO.threat.horizon < DEEPSEEK.threat.horizon);
+});
+
+test('claude follows a later ricochet that the others never see', () => {
+  const walls = [
+    { x1: 500, y1: 0, x2: 500, y2: 250 },
+    { x1: 200, y1: 300, x2: 450, y2: 300 },
+  ];
+  const self = { id: 'claude', x: 220, y: 220 };
+  const bullet = { x: 428, y: 28, vx: 180, vy: 180, ownerId: 'gpt', bounces: 0 };
+  const claude = collectThreats(self, [bullet], walls, CLAUDE.threat, 'gpt');
+  const later = claude.find((shot) => shot.start > 1);
+  assert.ok(later, 'claude missed the bounce after the first');
+  assert.ok(later.time < CLAUDE.threat.bounceHorizon);
+  assert.ok(Math.hypot(later.x - 300, later.y - 300) < 2);
+  for (const [id, skill] of [['gemini', GEMINI], ['gpt', GPT], ['deepseek', DEEPSEEK], ['doubao', DOUBAO]]) {
+    const threats = collectThreats(self, [bullet], walls, skill.threat, 'gpt');
+    assert.ok(threats.every((shot) => shot.start < 0.5), `${id} followed a later ricochet`);
+  }
 });
 
 test('bank permission and quality follow the ladder', () => {

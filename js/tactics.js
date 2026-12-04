@@ -10,7 +10,7 @@ import {
   turnToward,
 } from './navigation.js';
 import { CELL, ORIGIN_Y, clearance, mulberry32 } from './map.js';
-import { BULLET_SPEED, BULLET_MAX_LIFE, MAX_SPEED } from './physics.js';
+import { BULLET_SPEED, BULLET_MAX_LIFE, MAX_RICOCHETS, MAX_SPEED } from './physics.js';
 
 export const OPENING_FIRE_DELAY = 0.12;
 const HIT_RADIUS = 16;
@@ -345,15 +345,43 @@ export function collectThreats(self, bullets, walls, window, focusId = null) {
       });
     }
     if (!window.bounce || sideline) continue;
-    const reach = { x: bullet.x + bullet.vx * window.bounceHorizon, y: bullet.y + bullet.vy * window.bounceHorizon };
-    const hit = closestWallHit(bullet, reach, walls);
-    if (!hit || hit.t <= 0.02 || hit.t >= 0.98) continue;
-    const reflected = reflectedVelocity(bullet.vx, bullet.vy, hit.wall);
-    const before = hit.t * window.bounceHorizon;
-    const bounced = approachTime(self, hit.x, hit.y, reflected.vx, reflected.vy, window.bounceHorizon - before);
-    if (bounced == null) continue;
-    const shot = { x: hit.x, y: hit.y, vx: reflected.vx, vy: reflected.vy, start: before, time: before + bounced };
-    if (shotLineMiss(self, shot) < Math.max(window.width, NEAR_PASS)) threats.push(shot);
+    const depth = window.bounceDepth ?? 1;
+    let x = bullet.x;
+    let y = bullet.y;
+    let vx = bullet.vx;
+    let vy = bullet.vy;
+    let elapsed = 0;
+    let used = bullet.bounces ?? 0;
+    for (let hop = 0; hop < depth; hop += 1) {
+      if (hop > 0 && used >= MAX_RICOCHETS) break;
+      const remain = window.bounceHorizon - elapsed;
+      if (remain <= 0.02) break;
+      const reach = { x: x + vx * remain, y: y + vy * remain };
+      const hit = closestWallHit({ x, y }, reach, walls);
+      if (!hit || hit.t <= 0.02 || hit.t >= 0.98) break;
+      const reflected = reflectedVelocity(vx, vy, hit.wall);
+      const before = hit.t * remain;
+      const bounced = approachTime(self, hit.x, hit.y, reflected.vx, reflected.vy, remain - before);
+      if (bounced != null) {
+        const shot = {
+          x: hit.x,
+          y: hit.y,
+          vx: reflected.vx,
+          vy: reflected.vy,
+          start: elapsed + before,
+          time: elapsed + before + bounced,
+        };
+        if (shotLineMiss(self, shot) < Math.max(window.width, NEAR_PASS)) threats.push(shot);
+      }
+      if (hop + 1 >= depth) break;
+      const speed = Math.hypot(reflected.vx, reflected.vy) || 1;
+      x = hit.x + (reflected.vx / speed) * 0.6;
+      y = hit.y + (reflected.vy / speed) * 0.6;
+      vx = reflected.vx;
+      vy = reflected.vy;
+      elapsed += before;
+      used += 1;
+    }
   }
   threats.sort((a, b) => a.time - b.time);
   return threats.slice(0, window.maxThreats);
