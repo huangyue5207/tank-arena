@@ -1,7 +1,7 @@
 import { createWorld, stepWorld, TICK_DT, MATCH_TIME_CAP } from './physics.js';
 import { TANK_DEFS, getWalls, assignSpawns } from './map.js';
 import { createSeriesState, decideMatchResult, applyMatchResult, SERIES_LENGTH } from './scoring.js';
-import { createStatsCollector, recordTick, recordEvents, buildResults } from './stats.js';
+import { createStatsCollector, recordTick, recordEvents, recordModes, recordDodges, closeOpenDodges, buildResults, buildBehaviorLog } from './stats.js';
 import { createRuntime, stepScripts } from './script-runtime.js';
 import { createScript as createGpt } from './scripts/gpt.js';
 import { createScript as createClaude } from './scripts/claude.js';
@@ -43,6 +43,7 @@ export function createGame() {
     matchPoints: emptyPoints(),
     pointFlash: null,
     resultGameIndex: 1,
+    behaviorLog: [],
   };
   startMatch(game);
   return game;
@@ -71,6 +72,7 @@ export function startMatch(game) {
 
 export function startSeries(game) {
   game.series = createSeriesState(TANK_IDS);
+  game.behaviorLog = [];
   startMatch(game);
 }
 
@@ -132,6 +134,16 @@ function finishMatch(game, result) {
   const last = game.series.history[game.series.history.length - 1];
   game.matchPoints = { ...emptyPoints(), ...last.points };
   game.pointFlash = { ...last.points };
+  closeOpenDodges(game.stats, game.world);
+  const record = buildBehaviorLog(game.stats, {
+    gameIndex: game.resultGameIndex,
+    winnerId: result.winnerId,
+    drawIds: result.drawIds,
+    duration,
+    aliveIds: game.world.tanks.filter((tank) => tank.alive).map((tank) => tank.id),
+  });
+  game.behaviorLog.push(record);
+  console.info(`BEHAVIOR ${JSON.stringify(record)}`);
 }
 
 function evaluateEnd(game, events) {
@@ -166,6 +178,8 @@ export function tick(game, realDt) {
     const events = stepWorld(game.world, commands, TICK_DT);
     recordTick(game.stats, game.world);
     recordEvents(game.stats, events);
+    recordModes(game.stats, commands, game.world.time, TICK_DT);
+    recordDodges(game.stats, commands, game.world, events, TICK_DT);
     allEvents.push(...events);
     evaluateEnd(game, events);
   }

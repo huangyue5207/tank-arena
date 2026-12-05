@@ -136,11 +136,12 @@ test('bounce look-ahead follows the depth ladder', () => {
     { x1: 200, y1: 300, x2: 450, y2: 300 },
   ];
   const self = { id: 'claude', x: 220, y: 220 };
-  const bullet = { x: 428, y: 28, vx: 180, vy: 180, ownerId: 'gpt', bounces: 0 };
+  const bullet = { id: 9, x: 428, y: 28, vx: 180, vy: 180, ownerId: 'gpt', bounces: 0 };
   for (const [id, skill] of [['claude', CLAUDE], ['gemini', GEMINI]]) {
     const threats = collectThreats(self, [bullet], walls, skill.threat, 'gpt');
     const later = threats.find((shot) => shot.start > 1);
     assert.ok(later, `${id} missed the second bounce`);
+    assert.equal(later.bulletId, 9);
     assert.ok(later.time < skill.threat.bounceHorizon);
     assert.ok(Math.hypot(later.x - 300, later.y - 300) < 2);
   }
@@ -360,6 +361,21 @@ test('gpt leaves the top row through the lower corridor instead of the top wall'
   const cmd = clampCommand(script.update(view({ self, others: [tank('claude', 660, 470)], walls: WALLS, time: 4 })));
   assert.ok(cmd.turn > 0.7, 'the route off the top row goes down before it goes right');
   assert.ok(cmd.throttle > 0.3);
+});
+
+test('evade micro-maneuver capability follows the model ladder', () => {
+  const ordered = [CLAUDE, GEMINI, GPT, DEEPSEEK, DOUBAO];
+  for (let i = 0; i < ordered.length - 1; i += 1) {
+    assert.ok(ordered[i].evade.horizon > ordered[i + 1].evade.horizon);
+    assert.ok(ordered[i].evade.tightMargin < ordered[i + 1].evade.tightMargin);
+    assert.ok(ordered[i].evade.commit < ordered[i + 1].evade.commit);
+  }
+  assert.equal(CLAUDE.evade.twoStage, true);
+  assert.equal(GEMINI.evade.twoStage, true);
+  assert.equal(GPT.evade.twoStage, false);
+  assert.equal(GPT.evade.fullArcs, true);
+  assert.equal(DEEPSEEK.evade.fullArcs, false);
+  assert.equal(DOUBAO.evade.fullArcs, false);
 });
 
 test('stale spawn-era hardcodes are gone', () => {

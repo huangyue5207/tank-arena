@@ -16,6 +16,7 @@ export const SKILL = Object.freeze({
   bank: Object.freeze({ minQuality: 0.62, minIncidence: 0.75, maxLength: 620 }),
   caution: true,
   fire: Object.freeze({ settle: 0.18, limit: 0.32, noise: 0.02, lead: 0.35, pocket: 4 }),
+  evade: Object.freeze({ horizon: 0.42, tail: 0.11, tightMargin: 5.8, fullArcs: true, pivotDash: false, twoStage: false, commit: 0.21 }),
   steps: Object.freeze([12, 20, 28, 36, 44]),
 });
 

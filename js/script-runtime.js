@@ -50,6 +50,7 @@ export function buildTankView(world, tankId) {
       alive: t.alive,
     })),
     bullets: world.bullets.filter((b) => b.alive !== false).map((b) => ({
+      id: b.id,
       x: b.x,
       y: b.y,
       vx: b.vx,
@@ -86,7 +87,11 @@ export function stepScripts(runtime, world) {
     }
     try {
       const view = buildTankView(world, tank.id);
-      commands[tank.id] = clampCommand(script.update(view));
+      const raw = script.update(view);
+      const command = clampCommand(raw);
+      if (typeof raw?.mode === 'string') command.mode = raw.mode;
+      if (raw?.dodge && typeof raw.dodge === 'object') command.dodge = raw.dodge;
+      commands[tank.id] = command;
     } catch {
       commands[tank.id] = idleCommand();
     }

@@ -5,6 +5,7 @@ import { BULLET_SPEED, createWorld, stepWorld, TICK_DT } from '../js/physics.js'
 import { getWalls } from '../js/map.js';
 import { createRuntime, stepScripts } from '../js/script-runtime.js';
 import { createScript as createClaude } from '../js/scripts/claude.js';
+import { createScript as createGemini } from '../js/scripts/gemini.js';
 import { createScript as createDoubao } from '../js/scripts/doubao.js';
 import { createScript as createGpt } from '../js/scripts/gpt.js';
 
@@ -251,4 +252,69 @@ test('most opening matches last long enough for routes to matter', () => {
   }
   const lasting = durations.filter((duration) => duration >= 4).length;
   assert.ok(lasting >= 5, durations.map((duration) => duration.toFixed(2)).join(', '));
+});
+
+test('a tank near the top wall does not freeze when a straight bullet approaches', () => {
+  for (const [id, factory] of [['claude', createClaude], ['gemini', createGemini], ['gpt', createGpt]]) {
+    const world = createWorld({
+      tanks: [
+        { id, name: id, color: '#43a047', x: 300, y: 108, heading: -0.6, turret: 0 },
+      ],
+      walls: getWalls(),
+    });
+    world.bullets.push({
+      id: 1, x: 520, y: 150, vx: -176, vy: -34, bounces: 0, ownerId: 'foe', age: 0, alive: true,
+    });
+    const runtime = createRuntime({ [id]: factory });
+    for (let step = 0; step < 90; step += 1) {
+      stepWorld(world, stepScripts(runtime, world), TICK_DT);
+    }
+    const tank = world.tanks[0];
+    assert.equal(tank.alive, true, `${id} froze under the ceiling and died to a straight bullet`);
+    assert.ok(Math.hypot(tank.x - 300, tank.y - 108) > 12, `${id} barely moved away from the shot`);
+  }
+});
+
+test('claude weaves through a tight multi-bullet pincer using knife-edge micro-maneuvers', () => {
+  const world = createWorld({
+    tanks: [
+      { id: 'claude', name: 'claude', color: '#43a047', x: 540, y: 350, heading: 0, turret: 0 },
+    ],
+    walls: [],
+  });
+  // Three staggered bullets converging on (540, 350) requiring a forward/reverse arc weave
+  world.bullets.push(
+    { id: 1, x: 540, y: 230, vx: 0, vy: BULLET_SPEED, bounces: 0, ownerId: 'a', age: 0, alive: true },
+    { id: 2, x: 595, y: 205, vx: 0, vy: BULLET_SPEED, bounces: 0, ownerId: 'b', age: 0, alive: true },
+    { id: 3, x: 485, y: 490, vx: 0, vy: -BULLET_SPEED, bounces: 0, ownerId: 'c', age: 0, alive: true },
+  );
+  const runtime = createRuntime({ claude: createClaude });
+  for (let step = 0; step < 90; step += 1) {
+    stepWorld(world, stepScripts(runtime, world), TICK_DT);
+  }
+  assert.equal(world.tanks[0].alive, true, 'claude failed to thread the multi-bullet pincer');
+});
+
+test('a distant bullet does not cause rapid forward-reverse throttle chattering', () => {
+  const world = createWorld({
+    tanks: [
+      { id: 'claude', name: 'claude', color: '#43a047', x: 300, y: 350, heading: 0, turret: 0 },
+      { id: 'gpt', name: 'gpt', color: '#e53935', x: 960, y: 350, heading: Math.PI, turret: Math.PI },
+    ],
+    walls: getWalls(),
+  });
+  world.bullets.push({
+    id: 1, x: 640, y: 350, vx: -BULLET_SPEED, vy: 0, bounces: 0, ownerId: 'gpt', age: 0, alive: true,
+  });
+  const runtime = createRuntime({ claude: createClaude, gpt: createGpt });
+  let flips = 0;
+  let prev = 0;
+  for (let step = 0; step < 60; step += 1) {
+    const cmds = stepScripts(runtime, world);
+    const thr = cmds.claude?.throttle ?? 0;
+    if (Math.abs(thr) > 0.1 && Math.abs(prev) > 0.1 && thr * prev < 0) flips += 1;
+    if (Math.abs(thr) > 0.1) prev = thr;
+    stepWorld(world, cmds, TICK_DT);
+  }
+  assert.ok(flips <= 2, `claude reversed throttle ${flips} times in 1s against a distant bullet`);
 });

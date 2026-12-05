@@ -121,6 +121,37 @@ test('startSeries resets totals back to game 1', () => {
   assert.equal(snap.match.status, 'playing');
 });
 
+test('a finished match appends one behavior record and logs it', () => {
+  const game = createGame();
+  const lines = [];
+  const original = console.info;
+  console.info = (...args) => {
+    lines.push(args.map((part) => String(part)).join(' '));
+  };
+  try {
+    for (const tank of getSnapshot(game).world.tanks) {
+      if (tank.id !== 'gpt') tank.alive = false;
+    }
+    tick(game, TICK_DT);
+    assert.equal(game.behaviorLog.length, 1);
+    const record = game.behaviorLog[0];
+    assert.equal(record.gameIndex, 1);
+    assert.equal(record.outcome, 'win');
+    assert.equal(record.winnerId, 'gpt');
+    assert.equal(record.tanks.gpt.alive, true);
+    assert.equal(record.tanks.claude.alive, false);
+    assert.equal(record.tanks.claude.death, null);
+    assert.ok(record.tanks.gpt.modes.hold + record.tanks.gpt.modes.route
+      + record.tanks.gpt.modes.kite + record.tanks.gpt.modes.chase
+      + record.tanks.gpt.modes.dodge > 0);
+    assert.deepEqual(lines, [`BEHAVIOR ${JSON.stringify(record)}`]);
+    startSeries(game);
+    assert.deepEqual(game.behaviorLog, []);
+  } finally {
+    console.info = original;
+  }
+});
+
 test('time cap with several tanks alive is a draw worth 0.5 each', () => {
   const game = createGame();
   const world = getSnapshot(game).world;

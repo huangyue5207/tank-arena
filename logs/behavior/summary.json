@@ -1,0 +1,32 @@
+{
+  "matches": 200,
+  "file": "logs/behavior/matches.jsonl",
+  "bytes": 19964598,
+  "head": "c3f90ef505781a1d1da9fa95527a6155d00cc4ab",
+  "note": "Recorded from v34 working tree (kinematic rollout dodge refactor). Each match includes dodges: path, triggering bullet, and outcome.",
+  "wins": {
+    "claude": 85,
+    "gemini": 75,
+    "gpt": 34,
+    "deepseek": 1,
+    "doubao": 0
+  },
+  "draws": 5,
+  "meanDuration": 66.888,
+  "p50Duration": 61.15,
+  "p90Duration": 107.633,
+  "maxDuration": 180,
+  "dodges": 27646,
+  "dodgeOutcomes": {
+    "dodged": 25242,
+    "hit": 254,
+    "interrupted": 2150
+  },
+  "dodgeEpisodes": {
+    "claude": 10039,
+    "gemini": 8564,
+    "gpt": 5979,
+    "deepseek": 1875,
+    "doubao": 1189
+  }
+}

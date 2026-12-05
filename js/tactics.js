@@ -19,13 +19,16 @@ function shotRange() {
 }
 
 export function createDodgeMemory() {
-  let direction = null;
+  let state = null;
   return {
-    note(angle) {
-      direction = angle;
+    note(value) {
+      state = value;
     },
     prefer() {
-      return direction;
+      return state;
+    },
+    clear() {
+      state = null;
     },
   };
 }
@@ -73,6 +76,11 @@ export function createMind(agent = {}) {
     threatSince: null,
     lastDodgeAt: -Infinity,
     lastContactAt: null,
+    kiteMode: false,
+    kiteAt: -Infinity,
+    kiteSpot: null,
+    kiteSpotAt: -Infinity,
+    kiteTargetId: null,
   };
 }
 
@@ -379,10 +387,20 @@ export function collectThreats(self, bullets, walls, window, focusId = null) {
     const limit = flightLimit(bullet, bullet.vx, bullet.vy, horizon, walls);
     const direct = approachTime(self, bullet.x, bullet.y, bullet.vx, bullet.vy, limit);
     let seen = false;
+    const tag = (shot) => {
+      shot.bulletId = bullet.id ?? null;
+      shot.ownerId = bullet.ownerId ?? null;
+      shot.bulletX = bullet.x;
+      shot.bulletY = bullet.y;
+      shot.bulletVx = bullet.vx;
+      shot.bulletVy = bullet.vy;
+      shot.bounces = bullet.bounces ?? 0;
+      return shot;
+    };
     if (direct != null && shotLineMiss(self, bullet) < window.width) {
-      threats.push({
+      threats.push(tag({
         x: bullet.x, y: bullet.y, vx: bullet.vx, vy: bullet.vy, start: 0, time: direct, end: limit,
-      });
+      }));
       seen = true;
     }
     const ownLeaving = own && ray != null && ray < -0.02;
@@ -390,7 +408,7 @@ export function collectThreats(self, bullets, walls, window, focusId = null) {
     const alongside = !ownLeaving && ray != null && ray > -0.25 && ray <= limit && gap <= NEAR_PASS;
     const skim = !ownLeaving && ray != null && ray > 0.02 && ray <= limit && miss <= NEAR_PASS;
     if (!seen && (alongside || skim)) {
-      threats.push({
+      threats.push(tag({
         x: bullet.x,
         y: bullet.y,
         vx: bullet.vx,
@@ -398,7 +416,7 @@ export function collectThreats(self, bullets, walls, window, focusId = null) {
         start: 0,
         time: Math.max(ray, 0.02),
         end: limit,
-      });
+      }));
     }
     if (!window.bounce || sideline) continue;
     const depth = window.bounceDepth ?? 1;
@@ -427,7 +445,7 @@ export function collectThreats(self, bullets, walls, window, focusId = null) {
       const leg = flightLimit(origin, reflected.vx, reflected.vy, after, walls);
       const bounced = approachTime(self, origin.x, origin.y, reflected.vx, reflected.vy, leg);
       if (bounced != null) {
-        const shot = {
+        const shot = tag({
           x: hit.x,
           y: hit.y,
           vx: reflected.vx,
@@ -435,7 +453,7 @@ export function collectThreats(self, bullets, walls, window, focusId = null) {
           start: elapsed + before,
           time: elapsed + before + bounced,
           end: elapsed + before + leg,
-        };
+        });
         if (shotLineMiss(self, shot) < Math.max(window.width, NEAR_PASS)) threats.push(shot);
       }
       if (hop + 1 >= depth) break;
@@ -452,8 +470,11 @@ export function collectThreats(self, bullets, walls, window, focusId = null) {
 }
 
 function holdBelowCeiling(self, command) {
-  if (self.y < 112 && Math.sin(self.heading) < -0.2) {
-    return { ...command, throttle: 0 };
+  if (self.y < 112 && Math.sin(self.heading) < -0.2 && (command.throttle ?? 0) > 0) {
+    const turn = Math.abs(command.turn ?? 0) < 0.05
+      ? turnToward(self.heading, Math.PI / 2, 0.5)
+      : command.turn;
+    return { ...command, turn, throttle: 0 };
   }
   return command;
 }
@@ -500,57 +521,299 @@ export function firstHit(self, direction, length, speed, threats, graze) {
   return first;
 }
 
-function escapeAngle(self, shot) {
-  const time = lineTime(self, shot.x, shot.y, shot.vx, shot.vy);
-  const t = Math.max(time ?? 0, 0);
-  const px = shot.x + shot.vx * t;
-  const py = shot.y + shot.vy * t;
-  if (Math.hypot(self.x - px, self.y - py) < 8) return Math.atan2(shot.vx, -shot.vy);
-  return Math.atan2(self.y - py, self.x - px);
+const ROLLOUT_DT = 1 / 20;
+const TANK_CLEARANCE = 15.5;
+const DEFAULT_EVADE = Object.freeze({
+  horizon: 0.48,
+  tail: 0.18,
+  tightMargin: 5.0,
+  fullArcs: true,
+  pivotDash: false,
+  twoStage: false,
+  commit: 0.18,
+});
+
+function nearbyWalls(self, walls, radius) {
+  const result = [];
+  for (const wall of walls) {
+    const minX = Math.min(wall.x1, wall.x2) - radius;
+    const maxX = Math.max(wall.x1, wall.x2) + radius;
+    if (self.x < minX || self.x > maxX) continue;
+    const minY = Math.min(wall.y1, wall.y2) - radius;
+    const maxY = Math.max(wall.y1, wall.y2) + radius;
+    if (self.y < minY || self.y > maxY) continue;
+    result.push(wall);
+  }
+  return result;
 }
 
-function evade(self, threats, walls, skill, preferAngle) {
-  const escape = escapeAngle(self, threats[0]);
-  const speed = skill.cruise * MAX_SPEED;
+function pointClearOfWalls(x, y, walls, minClear2) {
+  for (const wall of walls) {
+    const dx = wall.x2 - wall.x1;
+    const dy = wall.y2 - wall.y1;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - wall.x1) * dx + (y - wall.y1) * dy) / len2));
+    const ex = x - (wall.x1 + t * dx);
+    const ey = y - (wall.y1 + t * dy);
+    if (ex * ex + ey * ey < minClear2) return false;
+  }
+  return true;
+}
+
+function pointInsideArena(x, y, px, py) {
+  if (x < 16 && x < px) return false;
+  if (x > 1184 && x > px) return false;
+  if (y < 66 && y < py) return false;
+  if (y > 634 && y > py) return false;
+  return true;
+}
+
+function maneuverControl(maneuver, elapsed) {
+  if (maneuver.split != null && elapsed >= maneuver.split) {
+    return { turn: maneuver.turn2, throttle: maneuver.throttle2 };
+  }
+  return { turn: maneuver.turn, throttle: maneuver.throttle };
+}
+
+function simulateManeuver(self, maneuver, threats, nearWalls, config, startClear, elapsedOffset = 0) {
+  const { horizon, tail, tightR, grazeR, routePoint } = config;
+  const tightR2 = tightR * tightR;
+  const grazeR2 = grazeR * grazeR;
+  const minClear = Math.max(14.2, Math.min(TANK_CLEARANCE, startClear - 0.25));
+  const minClear2 = minClear * minClear;
+  const steps = Math.max(1, Math.ceil(horizon / ROLLOUT_DT));
+  let x = self.x;
+  let y = self.y;
+  let heading = self.heading;
+  let hitTime = Infinity;
+  let grazeTime = Infinity;
+  let minDist2 = Infinity;
+  let moved = 0;
+  let wallHits = 0;
+
+  for (let i = 0; i < steps; i += 1) {
+    const t0 = i * ROLLOUT_DT;
+    const t = t0 + ROLLOUT_DT;
+    const ctrl = maneuverControl(maneuver, elapsedOffset + t0);
+    const px = x;
+    const py = y;
+    const stepHeading = heading;
+    heading = normalizeAngle(heading + ctrl.turn * TURN_RATE * ROLLOUT_DT);
+    const stepSpeed = ctrl.throttle * MAX_SPEED;
+    if (Math.abs(stepSpeed) > 1e-6) {
+      const nx = x + Math.cos(stepHeading) * stepSpeed * ROLLOUT_DT;
+      const ny = y + Math.sin(stepHeading) * stepSpeed * ROLLOUT_DT;
+      if (pointInsideArena(nx, ny, x, y) && pointClearOfWalls(nx, ny, nearWalls, minClear2)) {
+        moved += Math.abs(stepSpeed) * ROLLOUT_DT;
+        x = nx;
+        y = ny;
+      } else {
+        wallHits += 1;
+      }
+    }
+    const tx = x - px;
+    const ty = y - py;
+    for (const shot of threats) {
+      const shotEnd = shot.end ?? shot.time + 0.25;
+      const w0 = Math.max(t0, shot.start);
+      const w1 = Math.min(t, shotEnd);
+      if (w1 < w0) continue;
+      const f0 = (w0 - t0) / ROLLOUT_DT;
+      const f1 = (w1 - t0) / ROLLOUT_DT;
+      const sx0 = px + tx * f0;
+      const sy0 = py + ty * f0;
+      const sx1 = px + tx * f1;
+      const sy1 = py + ty * f1;
+      const bx0 = shot.x + shot.vx * (w0 - shot.start);
+      const by0 = shot.y + shot.vy * (w0 - shot.start);
+      const bx1 = shot.x + shot.vx * (w1 - shot.start);
+      const by1 = shot.y + shot.vy * (w1 - shot.start);
+      const rx = bx0 - sx0;
+      const ry = by0 - sy0;
+      const drx = (bx1 - bx0) - (sx1 - sx0);
+      const dry = (by1 - by0) - (sy1 - sy0);
+      const denom = drx * drx + dry * dry;
+      const u = denom < 1e-9 ? 0 : Math.max(0, Math.min(1, -(rx * drx + ry * dry) / denom));
+      const dx = rx + drx * u;
+      const dy = ry + dry * u;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < minDist2) minDist2 = d2;
+      const hitAt = w0 + (w1 - w0) * u;
+      if (hitTime === Infinity && d2 < tightR2) hitTime = hitAt;
+      if (grazeTime === Infinity && d2 < grazeR2) grazeTime = hitAt;
+    }
+  }
+
+  // Check residual risk at the end state for threats arriving shortly after the rollout horizon
+  const endHorizon = horizon + tail;
+  if (tail > 0) {
+    for (const shot of threats) {
+      const shotEnd = shot.end ?? shot.time + 0.25;
+      if (shotEnd <= horizon) continue;
+      const windowStart = Math.max(horizon, shot.start);
+      const windowEnd = Math.min(shotEnd, endHorizon);
+      if (windowEnd <= windowStart) continue;
+      const speed2 = shot.vx * shot.vx + shot.vy * shot.vy;
+      if (speed2 < 1e-6) continue;
+      const rel = ((x - shot.x) * shot.vx + (y - shot.y) * shot.vy) / speed2;
+      const closestT = Math.max(windowStart, Math.min(windowEnd, shot.start + rel));
+      const tau = closestT - shot.start;
+      const dx = shot.x + shot.vx * tau - x;
+      const dy = shot.y + shot.vy * tau - y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < minDist2) minDist2 = d2;
+      if (hitTime === Infinity && d2 < tightR2) hitTime = closestT;
+      if (grazeTime === Infinity && d2 < grazeR2) grazeTime = closestT;
+    }
+  }
+
+  const minDist = minDist2 === Infinity ? Infinity : Math.sqrt(minDist2);
+  let routeGain = 0;
+  if (routePoint) {
+    routeGain = distance(self, routePoint) - Math.hypot(routePoint.x - x, routePoint.y - y);
+  }
+  return { hitTime, grazeTime, minDist, moved, wallHits, routeGain };
+}
+
+function buildStage1Maneuvers(cruise, fullArcs, pivotDash) {
+  const list = [
+    { turn: 0, throttle: 0 },
+    { turn: 0, throttle: cruise },
+    { turn: 0, throttle: -cruise },
+    { turn: -1, throttle: 0 },
+    { turn: 1, throttle: 0 },
+  ];
+  if (fullArcs) {
+    list.push(
+      { turn: 0, throttle: cruise, split: 0.2, turn2: 0, throttle2: 0 },
+      { turn: 0, throttle: -cruise, split: 0.2, turn2: 0, throttle2: 0 },
+      { turn: -1, throttle: cruise },
+      { turn: 1, throttle: cruise },
+      { turn: -1, throttle: -cruise },
+      { turn: 1, throttle: -cruise },
+    );
+    if (pivotDash) {
+      list.push(
+        { turn: -1, throttle: 0, split: 0.2, turn2: 0, throttle2: cruise },
+        { turn: 1, throttle: 0, split: 0.2, turn2: 0, throttle2: cruise },
+        { turn: -1, throttle: 0, split: 0.2, turn2: 0, throttle2: -cruise },
+        { turn: 1, throttle: 0, split: 0.2, turn2: 0, throttle2: -cruise },
+      );
+    }
+  } else {
+    list.push(
+      { turn: -0.55, throttle: cruise },
+      { turn: 0.55, throttle: cruise },
+      { turn: -0.55, throttle: -cruise },
+      { turn: 0.55, throttle: -cruise },
+    );
+  }
+  return list;
+}
+
+function buildStage2Maneuvers(cruise, splits) {
+  const list = [];
+  for (const split of splits) {
+    list.push(
+      // Quick forward-reverse / reverse-forward pocket slips
+      { turn: 0, throttle: cruise, split, turn2: 0, throttle2: -cruise },
+      { turn: 0, throttle: -cruise, split, turn2: 0, throttle2: cruise },
+      // J-turns and S-curves reversing throttle or steering mid-maneuver
+      { turn: -1, throttle: cruise, split, turn2: 1, throttle2: -cruise },
+      { turn: 1, throttle: cruise, split, turn2: -1, throttle2: -cruise },
+      { turn: -1, throttle: -cruise, split, turn2: 1, throttle2: cruise },
+      { turn: 1, throttle: -cruise, split, turn2: -1, throttle2: cruise },
+      { turn: -1, throttle: cruise, split, turn2: 1, throttle2: cruise },
+      { turn: 1, throttle: cruise, split, turn2: -1, throttle2: cruise },
+      { turn: -1, throttle: -cruise, split, turn2: 1, throttle2: -cruise },
+      { turn: 1, throttle: -cruise, split, turn2: -1, throttle2: -cruise },
+    );
+  }
+  return list;
+}
+
+function scoreRollout(sim, maneuver, graze, active, pressRoute = false) {
+  const sameCtrl = active
+    && Math.abs(maneuver.turn - active.turn) < 0.15
+    && Math.abs(maneuver.throttle - active.throttle) < 0.15;
+  const hitScore = sim.hitTime === Infinity ? 1e6 : sim.hitTime * 1000;
+  const grazeScore = sim.grazeTime === Infinity ? 2e4 : sim.grazeTime * 400;
+  const clearCap = sim.grazeTime === Infinity ? graze + 22 : graze + 10;
+  const clearScore = Math.min(sim.minDist, clearCap) * 18;
+  const straightBonus = maneuver.turn === 0 && maneuver.throttle !== 0 && maneuver.split == null ? 6 : 0;
+  const freezePenalty = maneuver.turn === 0 && maneuver.throttle === 0 && sim.grazeTime < Infinity ? -40 : 0;
+  const stage2Penalty = maneuver.split != null && maneuver.throttle2 !== 0 ? -4 : 0;
+  const effortPenalty = -sim.moved * 0.1;
+  const wallPenalty = -sim.wallHits * 25;
+  const continuity = sameCtrl ? 18 : 0;
+  const routeBonus = sim.hitTime === Infinity
+    ? (pressRoute ? Math.max(-60, Math.min(110, sim.routeGain * 2.6)) : Math.max(-12, Math.min(18, sim.routeGain * 0.25)))
+    : 0;
+  return hitScore + grazeScore + clearScore + straightBonus + freezePenalty + stage2Penalty + effortPenalty + wallPenalty + continuity + routeBonus;
+}
+
+function evade(self, threats, walls, skill, memory, now, routePoint = null, pressRoute = false) {
+  const profile = skill.evade ?? DEFAULT_EVADE;
+  const cruise = skill.cruise;
   const graze = skill.threat.graze;
-  const back = normalizeAngle(self.heading + Math.PI);
-  const stay = firstHit(self, self.heading, 0, speed, threats, graze);
-  let drive = null;
-  for (const option of [
-    { direction: self.heading, sign: 1 },
-    { direction: back, sign: -1 },
-  ]) {
-    const err = Math.abs(normalizeAngle(escape - option.direction));
-    if (err >= 0.8) continue;
-    for (const length of skill.steps ?? [28]) {
-      if (!standable(self, alongHull(self, option.direction, length), walls)) continue;
-      const hit = firstHit(self, option.direction, length, speed, threats, graze);
-      if (!drive || hit > drive.hit || (hit === drive.hit && length < drive.length)) {
-        drive = { ...option, err, hit, length };
+  const tightR = HIT_RADIUS + (profile.tightMargin ?? DEFAULT_EVADE.tightMargin);
+  const horizon = profile.horizon ?? DEFAULT_EVADE.horizon;
+  const tail = profile.tail ?? DEFAULT_EVADE.tail;
+  const commit = profile.commit ?? DEFAULT_EVADE.commit;
+  const maxReach = cruise * MAX_SPEED * horizon + TANK_CLEARANCE + 12;
+  const near = nearbyWalls(self, walls, maxReach);
+  const startClear = near.length ? clearance(self.x, self.y, near) : Infinity;
+  const config = { horizon, tail, tightR, grazeR: graze, routePoint };
+
+  const active = memory?.prefer?.() ?? null;
+  if (active && now < active.until) {
+    const elapsed = Math.max(0, now - active.startedAt);
+    const check = simulateManeuver(self, active.maneuver, threats, near, config, startClear, elapsed);
+    const safeEnough = check.hitTime === Infinity && (check.grazeTime === Infinity || !active.hadGrazeClear);
+    if (safeEnough && check.wallHits <= 1) {
+      const ctrl = maneuverControl(active.maneuver, elapsed);
+      return { turn: ctrl.turn, throttle: ctrl.throttle, keep: true };
+    }
+  }
+
+  const activeCtrl = active ? maneuverControl(active.maneuver, Math.max(0, now - active.startedAt)) : null;
+  const stage1 = buildStage1Maneuvers(cruise, profile.fullArcs !== false, profile.pivotDash === true);
+  let best = null;
+  let bestSim = null;
+  let bestScore = -Infinity;
+
+  for (const maneuver of stage1) {
+    const sim = simulateManeuver(self, maneuver, threats, near, config, startClear, 0);
+    const score = scoreRollout(sim, maneuver, graze, activeCtrl, pressRoute);
+    if (score > bestScore) {
+      bestScore = score;
+      best = maneuver;
+      bestSim = sim;
+    }
+  }
+
+  if (profile.twoStage && (threats.length >= 2 || bestSim.grazeTime < Infinity || bestSim.hitTime < Infinity)) {
+    const splits = profile.splits ?? [0.22];
+    for (const maneuver of buildStage2Maneuvers(cruise, splits)) {
+      const sim = simulateManeuver(self, maneuver, threats, near, config, startClear, 0);
+      const score = scoreRollout(sim, maneuver, graze, activeCtrl, pressRoute);
+      if (score > bestScore) {
+        bestScore = score;
+        best = maneuver;
+        bestSim = sim;
       }
     }
   }
-  if (drive && (drive.hit === Infinity || drive.hit > stay + 0.08)) {
-    return { turn: 0, throttle: drive.sign * skill.cruise, angle: drive.direction };
-  }
-  const yaw = preferAngle == null ? normalizeAngle(escape - self.heading) : normalizeAngle(preferAngle - self.heading);
-  const turn = Math.abs(yaw) < 0.04 ? (normalizeAngle(escape - self.heading) >= 0 ? 1 : -1) : (yaw >= 0 ? 1 : -1);
-  const alignTime = Math.abs(normalizeAngle(escape - self.heading)) / TURN_RATE;
-  if (stay < alignTime * 0.45) {
-    let best = null;
-    for (const option of [
-      { direction: self.heading, sign: 1 },
-      { direction: back, sign: -1 },
-    ]) {
-      if (!standable(self, alongHull(self, option.direction, 22), walls)) continue;
-      const hit = firstHit(self, option.direction, 30, speed, threats, graze);
-      if (!best || hit > best.hit) best = { ...option, hit };
-    }
-    if (best && (best.hit === Infinity || best.hit > stay + 0.3)) {
-      return { turn: 0, throttle: best.sign * skill.cruise, angle: best.direction };
-    }
-  }
-  return { turn, throttle: 0, angle: normalizeAngle(self.heading + turn * Math.min(0.7, TURN_RATE * 0.22)) };
+
+  const chosen = best ?? { turn: 0, throttle: 0 };
+  const ctrl = maneuverControl(chosen, 0);
+  memory?.note?.({
+    maneuver: chosen,
+    startedAt: now,
+    until: now + commit,
+    hadGrazeClear: bestSim?.grazeTime === Infinity,
+  });
+  return { turn: ctrl.turn, throttle: ctrl.throttle, keep: false };
 }
 
 export function sideOnHeading(self, target) {
@@ -562,13 +825,52 @@ export function sideOnHeading(self, target) {
     : right;
 }
 
-const TOO_CLOSE = 260;
-const PREFERRED_RANGE = 400;
-const ORBIT_RANGE = 480;
+const TOO_CLOSE = 180;
+const PREFERRED_RANGE = 270;
+const ORBIT_RANGE = 380;
+const ORBIT_ENTER = 365;
+const ORBIT_EXIT = 415;
+const KITE_HOLD = 0.25;
+const SPOT_HOLD = 0.45;
 
 function samePoint(goal, target) {
   if (!goal || !target) return false;
   return goal === target || (goal.x === target.x && goal.y === target.y);
+}
+
+function dodgeSnapshot(self, threats) {
+  const listed = [];
+  const seen = new Set();
+  for (const shot of threats) {
+    const id = shot.bulletId ?? null;
+    const key = id == null ? `${shot.bulletX},${shot.bulletY},${shot.bulletVx},${shot.bulletVy}` : String(id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    listed.push({
+      id,
+      ownerId: shot.ownerId ?? null,
+      x: shot.bulletX ?? shot.x,
+      y: shot.bulletY ?? shot.y,
+      vx: shot.bulletVx ?? shot.vx,
+      vy: shot.bulletVy ?? shot.vy,
+      bounces: shot.bounces ?? 0,
+      primary: false,
+    });
+  }
+  if (listed.length) {
+    const primaryId = threats[0]?.bulletId ?? null;
+    const primary = listed.find((item) => item.id != null && item.id === primaryId) ?? listed[0];
+    primary.primary = true;
+  }
+  return { x: self.x, y: self.y, heading: self.heading, threats: listed };
+}
+
+function combatMode(action, target) {
+  if (action.kite) return 'kite';
+  if (action.chase) return 'chase';
+  if (action.hold || action.plant) return 'hold';
+  if (target && samePoint(action.goal, target)) return 'chase';
+  return 'route';
 }
 
 function standOff(self, target, dist) {
@@ -599,14 +901,31 @@ function lateralFromLine(self, target, point) {
   });
 }
 
-export function rangedPlan(view, target) {
+export function rangedPlan(view, target, mind = null) {
   const self = view.self;
   const walls = view.map?.walls ?? [];
   const gap = distance(self, target);
-  const opening = gap < TOO_CLOSE;
+  const endgameDuel = livingEnemies(view).length <= 1 && view.time > 6;
+  const lateDuel = endgameDuel && view.time > 25;
+  const tooClose = lateDuel ? 95 : (endgameDuel ? 115 : TOO_CLOSE);
+  const preferred = lateDuel ? 135 : (endgameDuel ? 165 : PREFERRED_RANGE);
+  const opening = gap < tooClose;
+  if (
+    mind?.kiteSpot
+    && mind.kiteTargetId === target.id
+    && view.time - mind.kiteSpotAt < SPOT_HOLD
+    && distance(self, mind.kiteSpot) > 28
+    && distance(self, mind.kiteSpot) < 320
+    && usableGoal(self, mind.kiteSpot, walls)
+    && (!opening || distance(mind.kiteSpot, target) > gap + 20)
+  ) {
+    return { target, goal: mind.kiteSpot, retreat: opening };
+  }
   const incoming = underFire(view);
-  const floor = opening ? gap + 50 : gap;
-  const ceil = opening ? gap + 240 : Math.min(shotRange() - 20, gap + 160);
+  const floor = opening ? gap + 45 : Math.max(tooClose, gap - (endgameDuel ? 160 : 90));
+  const ceil = opening
+    ? gap + 190
+    : (endgameDuel ? Math.min(shotRange() - 40, Math.max(preferred + 40, gap - 15)) : Math.min(shotRange() - 40, gap + 80));
   const spot = chooseSpot(view, (candidate) => {
     const travel = distance(self, candidate);
     if (travel < 64 || travel > 300) return null;
@@ -615,7 +934,7 @@ export function rangedPlan(view, target) {
     if (!opening && lateralFromLine(self, target, candidate) < 48) return null;
     const sees = isSegmentClear(candidate, target, walls);
     if (!sees && !incoming) return null;
-    let value = travel * 0.35 + Math.abs(range - Math.max(PREFERRED_RANGE, Math.min(gap, PREFERRED_RANGE))) * 0.25;
+    let value = travel * 0.35 + Math.abs(range - preferred) * (endgameDuel ? 0.85 : 0.45);
     value += exposure(view, candidate, [target.id]) * 220;
     if (sees) value -= 70;
     if (candidate.room < 50) value -= 40;
@@ -626,7 +945,14 @@ export function rangedPlan(view, target) {
     }
     return value;
   });
-  if (spot) return { target, goal: spot, retreat: opening };
+  if (spot) {
+    if (mind) {
+      mind.kiteSpot = spot;
+      mind.kiteSpotAt = view.time;
+      mind.kiteTargetId = target.id;
+    }
+    return { target, goal: spot, retreat: opening };
+  }
   if (opening) {
     const back = standOff(self, target, Math.max(gap + 90, PREFERRED_RANGE));
     if (usableGoal(self, back, walls)) return { target, goal: back, retreat: true };
@@ -651,15 +977,29 @@ function usableGoal(self, goal, walls) {
   return distance(self, safe) >= 40 && isSegmentClear(self, safe, walls);
 }
 
-function shouldKite(view, plan, target) {
+function shouldKite(view, plan, target, mind) {
   if (!target || plan.plant || plan.press || plan.chase) return false;
   const goalIsTarget = !plan.goal || samePoint(plan.goal, target);
   if (!plan.hold && !goalIsTarget) return false;
   const dist = distance(view.self, target);
   const los = hasDirectLine(view.self, target, view.map?.walls ?? []);
-  if (los) return true;
-  if (dist < ORBIT_RANGE) return true;
-  return false;
+  if (los) {
+    if (!mind.kiteMode) mind.kiteAt = view.time;
+    mind.kiteMode = true;
+    return true;
+  }
+  const held = view.time - mind.kiteAt < KITE_HOLD;
+  let next = mind.kiteMode;
+  if (mind.kiteMode) {
+    if (dist >= ORBIT_EXIT && !held) next = false;
+  } else if (dist < ORBIT_ENTER && (!held || dist < 410)) {
+    next = true;
+  }
+  if (next !== mind.kiteMode) {
+    mind.kiteMode = next;
+    mind.kiteAt = view.time;
+  }
+  return next;
 }
 
 export function engagePlan(view, target, { holdRange = 400, minRoom = 30 } = {}) {
@@ -725,7 +1065,12 @@ export function decideCombat(view, mind, skill, plan = {}) {
     && distance(self, target) > 260;
   if (press) intentPlan = { target, goal: target, press: true, chase: true };
   let action = intentPlan;
-  if (shouldKite(view, intentPlan, target)) action = rangedPlan(view, target);
+  if (shouldKite(view, intentPlan, target, mind)) {
+    action = rangedPlan(view, target, mind);
+    if (!action.chase) action = { ...action, kite: true };
+  } else {
+    mind.kiteSpot = null;
+  }
   if (action.chase || (
     target
     && samePoint(action.goal, target)
@@ -744,7 +1089,7 @@ export function decideCombat(view, mind, skill, plan = {}) {
         x: self.x + Math.cos(orbit) * 150,
         y: self.y + Math.sin(orbit) * 150,
       };
-      if (usableGoal(self, goal, walls)) action = { target, goal };
+      if (usableGoal(self, goal, walls)) action = { target, goal, kite: true };
     }
   }
   const intent = shotIntent(view, mind, skill, target, walls);
@@ -767,8 +1112,14 @@ export function decideCombat(view, mind, skill, plan = {}) {
 
   const goal = action.hold ? null : action.goal ?? null;
   const routePoint = goal ? safeDrivePoint(self, mind.navigator.next(self, goal, view.map)) : null;
+  const reply = (command, mode, dodge = null) => {
+    const result = { ...holdBelowCeiling(self, command), mode };
+    if (dodge) result.dodge = dodge;
+    return result;
+  };
 
   if (threats.length) {
+    const profile = skill.evade ?? DEFAULT_EVADE;
     const speed = skill.cruise * MAX_SPEED;
     const graze = skill.threat.graze;
     const stay = firstHit(self, 0, 0, speed, threats, graze);
@@ -778,7 +1129,7 @@ export function decideCombat(view, mind, skill, plan = {}) {
       moving = Math.abs(normalizeAngle(bearing - self.heading)) < 0.6;
     }
     const plannedHit = moving
-      ? firstHit(self, self.heading, Math.min(distance(self, routePoint), speed * 0.8), speed, threats, graze)
+      ? firstHit(self, self.heading, Math.min(distance(self, routePoint), speed * 0.7), speed, threats, graze)
       : stay;
     let closestMiss = Infinity;
     for (const shot of threats) {
@@ -786,38 +1137,49 @@ export function decideCombat(view, mind, skill, plan = {}) {
       if (when == null) continue;
       closestMiss = Math.min(closestMiss, lineMiss(self, shot.x, shot.y, shot.vx, shot.vy, when));
     }
-    const urgent = closestMiss <= Math.max(48, graze + 16) && threats.some((shot) => passesClose(self, shot));
-    if (plannedHit < Infinity || urgent) {
-      if (stay === Infinity && plannedHit < Infinity && !urgent) {
-        return holdBelowCeiling(self, { turn: 0, throttle: 0, aim: intent.aim, fire: intent.fire });
-      }
-      const dodge = evade(self, threats, walls, skill, mind.dodge.prefer());
-      mind.dodge.note(dodge.angle);
+    const urgent = closestMiss <= Math.max(40, graze + 12)
+      && threats.some((shot) => passesClose(self, shot) && shot.time <= 0.85);
+    const triggerWindow = 1.65;
+    const planWindow = Math.min((profile.horizon ?? DEFAULT_EVADE.horizon) + 0.15, 0.7);
+    const activeDodge = mind.dodge.prefer();
+    const committed = Boolean(activeDodge && view.time < activeDodge.until);
+    const needDodge = stay <= triggerWindow
+      || urgent
+      || plannedHit <= planWindow
+      || committed;
+    if (needDodge) {
+      const note = dodgeSnapshot(self, threats);
+      const pressDist = view.time > 25 ? 125 : 160;
+      const endgamePress = others <= 1 && view.time > 6 && Boolean(target) && distance(self, target) > pressDist;
+      const dodge = evade(self, threats, walls, skill, mind.dodge, view.time, endgamePress ? target : routePoint, endgamePress);
       mind.lastDodgeAt = view.time;
-      return holdBelowCeiling(self, { turn: dodge.turn, throttle: dodge.throttle, aim: intent.aim, fire: intent.fire });
+      mind.kiteSpot = null;
+      return reply({ turn: dodge.turn, throttle: dodge.throttle, aim: intent.aim, fire: intent.fire }, 'dodge', note);
     }
   }
+  mind.dodge.clear();
 
   if (action.hold || !routePoint) {
     const face = action.face ?? self.heading;
-    return holdBelowCeiling(self, {
+    return reply({
       turn: turnToward(self.heading, face, 0.5),
       throttle: 0,
       aim: intent.aim,
       fire: intent.fire,
-    });
+    }, 'hold');
   }
   const gap = distance(self, routePoint);
   const bearing = angleTo(self.x, self.y, routePoint.x, routePoint.y);
   const behind = Math.abs(normalizeAngle(bearing - self.heading)) > Math.PI * 0.6;
+  const movingMode = combatMode(action, target);
   if (action.retreat && behind) {
-    return holdBelowCeiling(self, {
+    return reply({
       turn: turnToward(self.heading, bearing, skill.turnScale ?? 0.5),
       throttle: 0,
       aim: intent.aim,
       fire: intent.fire,
-    });
+    }, movingMode);
   }
   const movement = driveToward(self, routePoint, gap < 24 ? 0 : skill.cruise, skill.turnScale);
-  return holdBelowCeiling(self, { ...movement, aim: intent.aim, fire: intent.fire });
+  return reply({ ...movement, aim: intent.aim, fire: intent.fire }, movingMode);
 }
