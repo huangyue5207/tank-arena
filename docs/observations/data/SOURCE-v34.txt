@@ -1,0 +1,17 @@
+commit: 21f57e81ad9eff4feb231d6d3fa713c438fee8fd
+cache_bust: js/main.js?v=34
+on_page_version: v34
+source: https://codeload.github.com/huangyue5207/tank-arena/zip/21f57e81ad9eff4feb231d6d3fa713c438fee8fd
+method: zip file copy, not git clone
+zip_sha256: 479b182ca580b798772995370cd9d39f93b5376d1cb6e4e003a011af3cfb8435
+downloaded_at: 2026-12-05 10:21:15 HKT
+previous_commit: 89b37742574728607fa3444eae3b9ff8f60c3dc3
+previous_cache_bust: js/main.js?v=29
+earlier_commit_v28: b62bdfe2f0f932a8f2de22904417cc2f6c4d2c72
+earlier_cache_bust_v28: js/main.js?v=28
+earlier_commit_v16: b9b96d06d506a8ec44ecb21ff08821ac0577e634
+earlier_cache_bust_v16: js/main.js?v=16
+earlier_commit_v15: 90216e8452ddacb6ea63cc440b44ea9ad83af53f
+earlier_cache_bust_v15: js/main.js?v=15
+note: results/games.jsonl and series.jsonl are append-only across v=15, v=16, v=28, v=29, and v=34; split reports by sha / cacheBust
+note: seriesId 406 mixed v=16 and v=28 games (id reused). seriesId 428 is an incomplete v=28 fragment in games.jsonl only (games 1-33); it was not written to series.jsonl. seriesId 462 is an incomplete v=29 fragment (games 1-9) left when cutting over to v34; not in series.jsonl. After the v29 cutover the harness takes next seriesId as 1 + max(seriesId in series.jsonl, seriesId in games.jsonl) so incomplete fragments are not reused.
