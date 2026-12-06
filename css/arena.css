@@ -7,7 +7,7 @@ html, body {
   font-family: Arial, Helvetica, sans-serif;
 }
 #app {
-  max-width: 1480px;
+  max-width: 1720px;
   margin: 0 auto;
   padding: 12px 16px 8px;
 }
@@ -48,21 +48,22 @@ html, body {
   position: relative;
   display: flex;
   justify-content: center;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 16px;
 }
 #arena {
   display: block;
   background: #fff;
   width: 1200px;
-  height: 700px;
-  max-width: 100%;
+  height: auto;
+  max-width: calc(100% - 308px);
   aspect-ratio: 12 / 7;
 }
 #scoreboard {
-  position: absolute;
-  right: 0;
-  top: 8px;
-  width: 210px;
+  position: static;
+  flex: 0 0 292px;
+  width: 292px;
+  margin-top: 8px;
   background: #fff;
   border: 1px solid #e0e0e0;
   border-radius: 6px;
@@ -83,12 +84,17 @@ html, body {
   color: #888;
   text-transform: lowercase;
 }
+#score-hint {
+  margin: 2px 0 0;
+  font-size: 10px;
+  color: #888;
+}
 .score-row, .series-tank {
   display: grid;
   align-items: center;
 }
 .score-row {
-  grid-template-columns: 18px 1fr auto auto auto;
+  grid-template-columns: 18px minmax(0, 1fr) auto auto;
   gap: 6px;
   margin-top: 4px;
   min-height: 24px;
@@ -156,25 +162,15 @@ html, body {
   --tank-dark: #5c176e;
 }
 .score-row .name, .series-name { font-weight: 600; }
-.score-row .kills { color: #444; }
-.score-row .flash {
-  color: #2e7d32;
-  font-weight: 700;
-  min-width: 2.2em;
-  text-align: right;
-}
-.score-row .points {
-  font-weight: 700;
-  min-width: 1.5em;
-  text-align: right;
-  color: #111;
-}
+.score-row .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.score-row .kills, .score-row .series-kills { color: #444; font-variant-numeric: tabular-nums; }
+.score-row .series-kills { color: #1565c0; }
 .score-row.dead, .series-tank.dead { color: #bdbdbd; }
 .score-row.dead[data-id], .series-tank.dead[data-id] {
   --tank-color: #bdbdbd;
   --tank-dark: #7d7d7d;
 }
-.score-row.dead .kills, .score-row.dead .points, .series-tank.dead .series-points,
+.score-row.dead .kills, .score-row.dead .series-kills, .series-tank.dead .series-points,
 .series-tank.dead .series-name { color: #bdbdbd; }
 #results {
   position: absolute;
@@ -217,13 +213,16 @@ html, body {
 #series-labels { color: #9e9e9e; font-size: 11px; letter-spacing: 0.3px; }
 #series-label-total, #series-label-range { display: block; }
 .series-tank {
+  position: relative;
+  width: 100%;
   grid-template-columns: 22px 42px;
-  grid-template-rows: 34px 18px;
+  grid-template-rows: 34px auto;
   column-gap: 8px;
   row-gap: 0;
   justify-content: center;
   justify-items: center;
   text-align: center;
+  min-height: 58px;
 }
 .series-icon {
   grid-column: 1;
@@ -239,13 +238,17 @@ html, body {
   color: #111;
 }
 .series-name {
-  grid-column: 2;
-  grid-row: 2;
-  justify-self: center;
-  font-size: 13px;
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 36px;
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 #tuning {
-  display: flex;
+  display: none;
   flex-wrap: wrap;
   gap: 8px 18px;
   justify-content: center;
@@ -286,7 +289,7 @@ html, body {
 #tuning button:hover { background: #eee; border-color: #999; }
 #tuning button:disabled { opacity: 0.35; cursor: default; background: #fafafa; }
 #controls {
-  display: flex;
+  display: none;
   flex-wrap: wrap;
   gap: 8px;
   justify-content: center;
@@ -308,7 +311,8 @@ html, body {
   #match-meta { grid-column: 1 / -1; grid-row: 2; font-size: 12px; }
   #timer { font-size: 15px; }
   #stage { display: block; }
-  #scoreboard { right: 8px; top: 8px; transform: scale(0.8); transform-origin: top right; }
+  #arena { max-width: 100%; }
+  #scoreboard { position: absolute; left: auto; right: 8px; top: 8px; width: 220px; margin-top: 0; transform: scale(0.8); transform-origin: top right; }
   #series-bar { grid-template-columns: 1fr repeat(5, minmax(44px, 1fr)); padding: 8px 2px 0; }
   #series-labels { font-size: 8px; }
   .series-tank { grid-template-columns: 18px 34px; grid-template-rows: 28px 16px; column-gap: 4px; }

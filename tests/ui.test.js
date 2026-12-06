@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { buildLabel, formatHeader, formatKillBadge } from '../js/ui.js';
+import { buildLabel, formatHeader, formatKillBadge, formatSeriesKills } from '../js/ui.js';
 import { formatTimer } from '../js/stats.js';
 import { formatPoints } from '../js/scoring.js';
 import { renderWorld } from '../js/render.js';
@@ -12,6 +12,8 @@ test('HUD copy matches the video strings', () => {
   assert.equal(formatHeader(1, 50), 'OLD RULES  Free-for-all  game 1/50');
   assert.equal(formatKillBadge(0), 'K0');
   assert.equal(formatKillBadge(2), 'K2');
+  assert.equal(formatSeriesKills(0), 'total 0');
+  assert.equal(formatSeriesKills(12), 'total 12');
   assert.equal(formatTimer(67.9), '1:07.9');
   assert.equal(formatPoints(8.5), '8.5');
 });
@@ -121,6 +123,7 @@ test('HUD tank icons use layered sprites with dark treads and no clip-path polyg
 
 test('the page exposes live speed controls and versions every module', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../css/arena.css', import.meta.url), 'utf8');
   const ui = fs.readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
   assert.match(html, /坦克速度/);
   assert.match(html, /子弹速度/);
@@ -147,6 +150,21 @@ test('the page exposes live speed controls and versions every module', () => {
   assert.match(ui, /setBulletSpeed/);
   assert.match(ui, /#tune-tank/);
   assert.match(ui, /#tune-bullet/);
+  assert.match(html, /class="name">gpt</);
+  assert.match(html, /class="name">claude</);
+  assert.match(html, /GPT-6\.2 Astra/);
+  assert.match(html, /Claude Fable 5\.2/);
+  assert.match(html, /Deepseek-v4-flash-1017/);
+  assert.match(html, /Doubao Seed 2\.1 Pro/);
+  assert.match(html, /Gemini 4 Carbon/);
+  assert.match(html, /K this game · total this series/);
+  assert.match(html, /title="kills this series"/);
+  assert.match(html, /class="series-kills"/);
+  assert.match(css, /#stage\s*\{[^}]*display:\s*flex/);
+  assert.match(css, /#scoreboard\s*\{[^}]*position:\s*static/);
+  assert.match(css, /#arena\s*\{[^}]*max-width:\s*calc\(100% - 308px\)/);
+  assert.match(css, /#tuning\s*\{[^}]*display:\s*none/);
+  assert.match(css, /#controls\s*\{[^}]*display:\s*none/);
 });
 
 test('series totals place the tank icon beside the points', () => {

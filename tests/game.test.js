@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TICK_DT, MATCH_TIME_CAP } from '../js/physics.js';
+import { SERIES_LENGTH } from '../js/scoring.js';
 import {
   RESULTS_DWELL_S,
   createGame,
@@ -34,7 +35,7 @@ test('createGame starts a fresh series at game 1, unpaused, 1x', () => {
   const game = createGame();
   const snap = getSnapshot(game);
   assert.equal(snap.series.gameIndex, 1);
-  assert.equal(snap.series.seriesLength, 50);
+  assert.equal(snap.series.seriesLength, 100);
   assert.equal(snap.series.totals.gpt, 0);
   assert.equal(snap.match.status, 'playing');
   assert.equal(snap.paused, false);
@@ -104,6 +105,47 @@ test('skip during play awards no points and advances the index', () => {
   assert.equal(snap.series.gameIndex, 2);
   assert.equal(snap.series.totals.gpt, 0);
   assert.equal(snap.match.status, 'playing');
+});
+
+test('series kills add up across finished matches and clear when the series restarts', () => {
+  const game = createGame();
+  game.world.tanks.find((tank) => tank.id === 'gpt').kills = 2;
+  for (const tank of game.world.tanks) {
+    if (tank.id !== 'gpt') tank.alive = false;
+  }
+  tick(game, TICK_DT);
+  assert.equal(getSnapshot(game).series.kills.gpt, 2);
+  assert.equal(getSnapshot(game).match.kills.gpt, 2);
+  tick(game, RESULTS_DWELL_S);
+  const next = getSnapshot(game);
+  assert.equal(next.match.status, 'playing');
+  assert.equal(next.series.gameIndex, 2);
+  assert.equal(next.series.kills.gpt, 2);
+  assert.equal(next.match.kills.gpt, 0);
+  startSeries(game);
+  assert.equal(getSnapshot(game).series.kills.gpt, 0);
+});
+
+test('the final result starts the next series after the results dwell', () => {
+  const game = createGame();
+  game.series.gameIndex = SERIES_LENGTH;
+  game.series.totals.claude = 3;
+  game.series.kills.claude = 7;
+  game.series.history = Array.from({ length: SERIES_LENGTH - 1 }, (_, index) => ({ gameIndex: index + 1 }));
+  for (const tank of game.world.tanks) {
+    if (tank.id !== 'gpt') tank.alive = false;
+  }
+  tick(game, TICK_DT);
+  assert.equal(getSnapshot(game).match.status, 'results');
+  assert.equal(getSnapshot(game).series.totals.gpt, 1);
+  assert.equal(getSnapshot(game).series.kills.claude, 7);
+  tick(game, RESULTS_DWELL_S);
+  const snap = getSnapshot(game);
+  assert.equal(snap.match.status, 'playing');
+  assert.equal(snap.series.gameIndex, 1);
+  assert.equal(snap.series.totals.gpt, 0);
+  assert.equal(snap.series.totals.claude, 0);
+  assert.equal(snap.series.kills.claude, 0);
 });
 
 test('startSeries resets totals back to game 1', () => {

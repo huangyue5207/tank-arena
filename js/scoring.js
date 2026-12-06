@@ -1,6 +1,6 @@
 export const WIN_POINTS = 1;
 export const DRAW_POINTS = 0.5;
-export const SERIES_LENGTH = 50;
+export const SERIES_LENGTH = 100;
 
 export function formatPoints(value) {
   if (Number.isInteger(value)) return String(value);
@@ -9,8 +9,12 @@ export function formatPoints(value) {
 
 export function createSeriesState(tankIds) {
   const totals = {};
-  for (const id of tankIds) totals[id] = 0;
-  return { seriesLength: SERIES_LENGTH, gameIndex: 1, totals, history: [] };
+  const kills = {};
+  for (const id of tankIds) {
+    totals[id] = 0;
+    kills[id] = 0;
+  }
+  return { seriesLength: SERIES_LENGTH, gameIndex: 1, totals, kills, history: [] };
 }
 
 export function decideMatchResult(aliveIdsAtEnd, simultaneousLastEliminatedIds) {

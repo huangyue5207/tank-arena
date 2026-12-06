@@ -23,6 +23,10 @@ export function formatKillBadge(kills) {
   return `K${kills}`;
 }
 
+export function formatSeriesKills(kills) {
+  return `total ${kills}`;
+}
+
 export function buildLabel(src) {
   const match = /[?&]v=(\d+)/.exec(src ?? '');
   return match ? `v${match[1]}` : '';
@@ -55,11 +59,6 @@ function bindSpeedTune(box, { get, set, min, max, step }) {
     refresh();
   });
   refresh();
-}
-
-function flashLabel(amount) {
-  if (!amount) return '';
-  return amount === 1 ? '+1' : `+${formatPoints(amount)}`;
 }
 
 export function mountUI(root, game) {
@@ -115,10 +114,11 @@ export function mountUI(root, game) {
       const row = scoreRows.querySelector(`[data-id="${def.id}"]`);
       row.classList.toggle('dead', !alive[def.id]);
       row.querySelector('.kills').textContent = formatKillBadge(snapshot.match.kills[def.id] ?? 0);
-      const flashAmt = snapshot.match.pointFlash?.[def.id] ?? 0;
-      const flashEl = row.querySelector('.flash');
-      flashEl.textContent = snapshot.match.status === 'results' ? flashLabel(flashAmt) : '';
-      row.querySelector('.points').textContent = formatPoints(snapshot.match.matchPoints[def.id] ?? 0);
+      const seriesKills = snapshot.series.kills?.[def.id] ?? 0;
+      const shownSeriesKills = snapshot.match.status === 'playing'
+        ? seriesKills + (snapshot.match.kills[def.id] ?? 0)
+        : seriesKills;
+      row.querySelector('.series-kills').textContent = formatSeriesKills(shownSeriesKills);
 
       const seriesItem = root.querySelector(`#series-bar [data-id="${def.id}"]`);
       seriesItem.classList.toggle('dead', !alive[def.id]);

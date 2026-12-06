@@ -101,8 +101,7 @@ export function skipToNextGame(game) {
       game.series.gameIndex += 1;
       startMatch(game);
     } else {
-      game.matchStatus = 'series_over';
-      game.results = null;
+      startSeries(game);
     }
     return;
   }
@@ -111,7 +110,7 @@ export function skipToNextGame(game) {
 
 function beginNextOrFinish(game) {
   if (game.series.history.length >= SERIES_LENGTH) {
-    game.matchStatus = 'series_over';
+    startSeries(game);
     return;
   }
   startMatch(game);
@@ -143,6 +142,9 @@ function finishMatch(game, result) {
     aliveIds: game.world.tanks.filter((tank) => tank.alive).map((tank) => tank.id),
   });
   game.behaviorLog.push(record);
+  for (const tank of game.world.tanks) {
+    game.series.kills[tank.id] = (game.series.kills[tank.id] ?? 0) + tank.kills;
+  }
   console.info(`BEHAVIOR ${JSON.stringify(record)}`);
 }
 
@@ -197,6 +199,7 @@ export function getSnapshot(game) {
       gameIndex,
       seriesLength: SERIES_LENGTH,
       totals: { ...game.series.totals },
+      kills: { ...game.series.kills },
     },
     match: {
       status: game.matchStatus,

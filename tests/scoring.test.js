@@ -16,7 +16,7 @@ const IDS = ['gpt', 'claude', 'deepseek', 'doubao', 'gemini'];
 test('old-rules constants', () => {
   assert.equal(WIN_POINTS, 1);
   assert.equal(DRAW_POINTS, 0.5);
-  assert.equal(SERIES_LENGTH, 50);
+  assert.equal(SERIES_LENGTH, 100);
 });
 
 test('formatPoints shows halves and bare integers', () => {
@@ -28,7 +28,7 @@ test('formatPoints shows halves and bare integers', () => {
 
 test('createSeriesState starts at game 1 with zero totals', () => {
   const s = createSeriesState(IDS);
-  assert.equal(s.seriesLength, 50);
+  assert.equal(s.seriesLength, 100);
   assert.equal(s.gameIndex, 1);
   assert.deepEqual(s.totals, { gpt: 0, claude: 0, deepseek: 0, doubao: 0, gemini: 0 });
   assert.deepEqual(s.history, []);
@@ -70,13 +70,13 @@ test('last two tanks eliminated on the same tick draw 0.5 each', () => {
   assert.equal(s.totals.claude, 0);
 });
 
-test('series stays at game 50 after the final result and range labels follow 1-N', () => {
+test('series stays at game 100 after the final result and range labels follow 1-N', () => {
   const s = createSeriesState(IDS);
-  s.gameIndex = 50;
+  s.gameIndex = SERIES_LENGTH;
   applyMatchResult(s, { type: 'win', winnerId: 'gpt', drawIds: [] });
-  assert.equal(s.gameIndex, 50);
+  assert.equal(s.gameIndex, SERIES_LENGTH);
   assert.equal(s.totals.gpt, 1);
   assert.equal(seriesRangeLabel(20, 'playing'), 'FFA GAMES 1-20');
   assert.equal(seriesRangeLabel(20, 'results'), 'FFA GAMES 1-20');
-  assert.equal(seriesRangeLabel(50, 'series_over'), 'FFA GAMES 1-50');
+  assert.equal(seriesRangeLabel(SERIES_LENGTH, 'series_over'), 'FFA GAMES 1-100');
 });
