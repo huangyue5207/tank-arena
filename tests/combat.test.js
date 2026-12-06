@@ -8,6 +8,7 @@ import { createScript as createClaude } from '../js/scripts/claude.js';
 import { createScript as createGemini } from '../js/scripts/gemini.js';
 import { createScript as createDoubao } from '../js/scripts/doubao.js';
 import { createScript as createGpt } from '../js/scripts/gpt.js';
+import { bounceHitsSelf } from '../js/tactics.js';
 
 test('no tank fires during the opening instant', () => {
   const game = createGame();
@@ -317,4 +318,17 @@ test('a distant bullet does not cause rapid forward-reverse throttle chattering'
     stepWorld(world, cmds, TICK_DT);
   }
   assert.ok(flips <= 2, `claude reversed throttle ${flips} times in 1s against a distant bullet`);
+});
+
+test('bounceHitsSelf catches 1-bounce and 2-bounce corner self-kills without blocking lethal shots', () => {
+  const walls = [
+    { x1: 400, y1: 100, x2: 400, y2: 300 },
+    { x1: 200, y1: 300, x2: 400, y2: 300 },
+  ];
+  // 1-bounce return off a wall 105px away (beyond old 0.55s check)
+  assert.equal(bounceHitsSelf({ x: 295, y: 240 }, 0, walls), true);
+  // 2-bounce retro-reflection out of a 90-degree corner
+  assert.equal(bounceHitsSelf({ x: 335, y: 245 }, Math.PI / 4, walls), true);
+  // Same line with an enemy directly in the way should still be allowed to fire
+  assert.equal(bounceHitsSelf({ x: 335, y: 245 }, Math.PI / 4, walls, { x: 375, y: 285 }), false);
 });

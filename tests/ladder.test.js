@@ -363,6 +363,18 @@ test('gpt leaves the top row through the lower corridor instead of the top wall'
   assert.ok(cmd.throttle > 0.3);
 });
 
+test('deepseek switches off a walled-off locked target when another enemy is in plain view', () => {
+  const walls = [{ x1: 320, y1: 250, x2: 320, y2: 450 }];
+  const script = createDeepseek({ id: 'deepseek', name: 'deepseek' });
+  const self = tank('deepseek', 220, 350, { heading: 0, turret: 0 });
+  const blocked = tank('near', 380, 350);
+  const open = tank('visible', 220, 560);
+  // Tick 1 locks the nearest tank (behind wall); tick 2 switches to the visible enemy
+  script.update(view({ self, others: [blocked, open], walls, time: 1 }));
+  const next = clampCommand(script.update(view({ self, others: [blocked, open], walls, time: 1.05 })));
+  assert.ok(Math.abs(next.aim - Math.PI / 2) < 0.25, `deepseek stayed locked on a walled-off target (aim=${next.aim.toFixed(2)})`);
+});
+
 test('evade micro-maneuver capability follows the model ladder', () => {
   const ordered = [CLAUDE, GEMINI, GPT, DEEPSEEK, DOUBAO];
   for (let i = 0; i < ordered.length - 1; i += 1) {

@@ -18,8 +18,8 @@ export const SKILL = Object.freeze({
   threat: Object.freeze({ horizon: 3.1, width: 56, graze: 23, bounce: true, bounceHorizon: 3.1, bounceDepth: 2, maxThreats: 11, react: 0 }),
   bank: Object.freeze({ minQuality: 0.5, minIncidence: 0.3, maxLength: 1000 }),
   caution: true,
-  fire: Object.freeze({ settle: 0.08, limit: 0.4, noise: 0.012, lead: 0.6, pocket: 6 }),
-  evade: Object.freeze({ horizon: 0.56, tail: 0.14, tightMargin: 3.6, fullArcs: true, pivotDash: true, twoStage: true, splits: Object.freeze([0.24]), commit: 0.15 }),
+  fire: Object.freeze({ settle: 0.08, limit: 0.36, noise: 0.016, lead: 0.56, pocket: 6 }),
+  evade: Object.freeze({ horizon: 0.56, tail: 0.14, tightMargin: 3.8, fullArcs: true, pivotDash: true, twoStage: true, splits: Object.freeze([0.24]), commit: 0.15 }),
   steps: Object.freeze([12, 20, 28, 36, 44]),
 });
 

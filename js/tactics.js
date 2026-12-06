@@ -278,7 +278,7 @@ function shotIntent(view, mind, skill, enemy, walls) {
   const held = mind.aimLock.ready(view.time, shot.angle, skill.fire.settle);
   let fire = view.time >= OPENING_FIRE_DELAY && self.cooldown <= 0 && aligned && held;
   if (fire && ownShots(view) >= (skill.fire.pocket ?? 4)) fire = false;
-  if (fire && skill.caution && bounceHitsSelf(self, shot.angle, walls)) fire = false;
+  if (fire && skill.caution && bounceHitsSelf(self, shot.angle, walls, enemy)) fire = false;
   if (fire) mind.aimError = (mind.rng() * 2 - 1) * (skill.fire.noise ?? 0);
   return { aim, fire };
 }
@@ -300,8 +300,10 @@ function flightLimit(origin, vx, vy, maxTime, walls) {
   if (!(maxTime > 0.02) || (vx === 0 && vy === 0)) return 0;
   const reach = { x: origin.x + vx * maxTime, y: origin.y + vy * maxTime };
   const hit = closestWallHit(origin, reach, walls);
-  if (!hit || hit.t <= 0.02 || hit.t >= 0.98) return maxTime;
-  return Math.max(0.02, hit.t * maxTime);
+  const segLen = Math.hypot(vx, vy) * maxTime;
+  const minT = segLen > 0 ? Math.min(0.02, 0.5 / segLen) : 0.02;
+  if (!hit || hit.t <= minT || hit.t >= 0.995) return maxTime;
+  return Math.max(0.005, hit.t * maxTime);
 }
 
 function bulletLife(bullet) {
@@ -309,26 +311,51 @@ function bulletLife(bullet) {
   return Math.max(0, BULLET_MAX_LIFE - (Number.isFinite(age) ? age : 0));
 }
 
-function bounceHitsSelf(self, angle, walls) {
-  const vx = Math.cos(angle) * BULLET_SPEED;
-  const vy = Math.sin(angle) * BULLET_SPEED;
-  const muzzle = {
+export function bounceHitsSelf(self, angle, walls, enemy = null) {
+  let vx = Math.cos(angle) * BULLET_SPEED;
+  let vy = Math.sin(angle) * BULLET_SPEED;
+  let origin = {
     x: self.x + Math.cos(angle) * 22,
     y: self.y + Math.sin(angle) * 22,
   };
-  const reach = { x: muzzle.x + vx * 0.55, y: muzzle.y + vy * 0.55 };
-  const hit = closestWallHit(muzzle, reach, walls);
-  if (!hit || hit.t <= 0.08 || hit.t >= 0.94) return false;
-  const reflected = reflectedVelocity(vx, vy, hit.wall);
-  const speed = Math.hypot(reflected.vx, reflected.vy) || 1;
-  const origin = {
-    x: hit.x + (reflected.vx / speed) * 0.8,
-    y: hit.y + (reflected.vy / speed) * 0.8,
-  };
-  const leg = flightLimit(origin, reflected.vx, reflected.vy, 0.55, walls);
-  const time = approachTime(self, origin.x, origin.y, reflected.vx, reflected.vy, leg);
-  if (time == null || time > 0.45) return false;
-  return lineMiss(self, origin.x, origin.y, reflected.vx, reflected.vy, time) <= 16;
+  let remain = 1.25;
+  const pointBlankEnemy = enemy && distance(self, enemy) <= 65;
+  for (let hop = 0; hop <= 2; hop += 1) {
+    if (remain <= 0.02) return false;
+    const reach = { x: origin.x + vx * remain, y: origin.y + vy * remain };
+    const hit = closestWallHit(origin, reach, walls);
+    const segLen = Math.hypot(vx, vy) * remain;
+    const minT = segLen > 0 ? Math.min(0.02, 0.5 / segLen) : 0.02;
+    const hasWall = Boolean(hit && hit.t > minT && hit.t < 0.995);
+    const segT = hasWall ? hit.t * remain : remain;
+    const enemyT = enemy ? lineTime(enemy, origin.x, origin.y, vx, vy) : null;
+    const hitsEnemy = enemyT != null
+      && enemyT >= 0
+      && enemyT <= segT
+      && lineMiss(enemy, origin.x, origin.y, vx, vy, enemyT) <= HIT_RADIUS;
+    if (hop === 0) {
+      if (pointBlankEnemy && hitsEnemy) return false;
+    } else {
+      const selfT = lineTime(self, origin.x, origin.y, vx, vy);
+      const hitsSelf = selfT != null
+        && selfT >= 0
+        && selfT <= segT
+        && lineMiss(self, origin.x, origin.y, vx, vy, selfT) <= 20;
+      if (hitsEnemy && (!hitsSelf || enemyT <= selfT)) return false;
+      if (hitsSelf) return true;
+    }
+    if (!hasWall || hop === 2) return false;
+    const reflected = reflectedVelocity(vx, vy, hit.wall);
+    const speed = Math.hypot(reflected.vx, reflected.vy) || 1;
+    origin = {
+      x: hit.x + (reflected.vx / speed) * 0.8,
+      y: hit.y + (reflected.vy / speed) * 0.8,
+    };
+    vx = reflected.vx;
+    vy = reflected.vy;
+    remain -= segT;
+  }
+  return false;
 }
 
 const NEAR_PASS = 78;
@@ -433,7 +460,9 @@ export function collectThreats(self, bullets, walls, window, focusId = null) {
       if (remain <= 0.02) break;
       const reach = { x: x + vx * remain, y: y + vy * remain };
       const hit = closestWallHit({ x, y }, reach, walls);
-      if (!hit || hit.t <= 0.02 || hit.t >= 0.98) break;
+      const segLen = Math.hypot(vx, vy) * remain;
+      const minT = segLen > 0 ? Math.min(0.02, 0.5 / segLen) : 0.02;
+      if (!hit || hit.t <= minT || hit.t >= 0.995) break;
       const reflected = reflectedVelocity(vx, vy, hit.wall);
       const before = hit.t * remain;
       const speed = Math.hypot(reflected.vx, reflected.vy) || 1;
@@ -906,7 +935,7 @@ export function rangedPlan(view, target, mind = null) {
   const walls = view.map?.walls ?? [];
   const gap = distance(self, target);
   const endgameDuel = livingEnemies(view).length <= 1 && view.time > 6;
-  const lateDuel = endgameDuel && view.time > 25;
+  const lateDuel = endgameDuel && view.time > 20;
   const tooClose = lateDuel ? 95 : (endgameDuel ? 115 : TOO_CLOSE);
   const preferred = lateDuel ? 135 : (endgameDuel ? 165 : PREFERRED_RANGE);
   const opening = gap < tooClose;
@@ -1149,7 +1178,7 @@ export function decideCombat(view, mind, skill, plan = {}) {
       || committed;
     if (needDodge) {
       const note = dodgeSnapshot(self, threats);
-      const pressDist = view.time > 25 ? 125 : 160;
+      const pressDist = view.time > 20 ? 125 : 160;
       const endgamePress = others <= 1 && view.time > 6 && Boolean(target) && distance(self, target) > pressDist;
       const dodge = evade(self, threats, walls, skill, mind.dodge, view.time, endgamePress ? target : routePoint, endgamePress);
       mind.lastDodgeAt = view.time;

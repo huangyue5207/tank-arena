@@ -10,17 +10,17 @@ import {
 } from '../tactics.js';
 
 export const SKILL = Object.freeze({
-  cruise: 0.92,
+  cruise: 0.94,
   turnScale: 0.45,
   threat: Object.freeze({ horizon: 3.0, width: 54, graze: 22, bounce: true, bounceHorizon: 3.0, bounceDepth: 1, maxThreats: 11, react: 0 }),
   bank: Object.freeze({ minQuality: 0.62, minIncidence: 0.75, maxLength: 620 }),
   caution: true,
-  fire: Object.freeze({ settle: 0.18, limit: 0.32, noise: 0.02, lead: 0.35, pocket: 4 }),
-  evade: Object.freeze({ horizon: 0.42, tail: 0.11, tightMargin: 5.8, fullArcs: true, pivotDash: false, twoStage: false, commit: 0.21 }),
+  fire: Object.freeze({ settle: 0.11, limit: 0.36, noise: 0.015, lead: 0.48, pocket: 5 }),
+  evade: Object.freeze({ horizon: 0.49, tail: 0.13, tightMargin: 4.4, fullArcs: true, pivotDash: true, twoStage: false, commit: 0.17 }),
   steps: Object.freeze([12, 20, 28, 36, 44]),
 });
 
-const LOOK_AROUND = 0.35;
+const LOOK_AROUND = 0.18;
 
 function distance(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);

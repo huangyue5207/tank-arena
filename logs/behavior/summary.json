@@ -1,32 +1,32 @@
 {
   "matches": 200,
   "file": "logs/behavior/matches.jsonl",
-  "bytes": 19964598,
-  "head": "c3f90ef505781a1d1da9fa95527a6155d00cc4ab",
-  "note": "Recorded from v34 working tree (kinematic rollout dodge refactor). Each match includes dodges: path, triggering bullet, and outcome.",
+  "bytes": 20746062,
+  "head": "2855dedbc38cb79cd58e8e9dbb6fdce3c9d5ca54",
+  "note": "Recorded from v35 working tree (ladder rebalance, 2-bounce self-kill guard, 11.5px bounce blind-spot fix, DeepSeek target-lock fix). Each match includes dodges: path, triggering bullet, and outcome.",
   "wins": {
-    "claude": 85,
-    "gemini": 75,
-    "gpt": 34,
-    "deepseek": 1,
+    "claude": 80,
+    "gemini": 56,
+    "gpt": 50,
+    "deepseek": 11,
     "doubao": 0
   },
-  "draws": 5,
-  "meanDuration": 66.888,
-  "p50Duration": 61.15,
-  "p90Duration": 107.633,
+  "draws": 3,
+  "meanDuration": 70.242,
+  "p50Duration": 65.283,
+  "p90Duration": 116.05,
   "maxDuration": 180,
-  "dodges": 27646,
+  "dodges": 27730,
   "dodgeOutcomes": {
-    "dodged": 25242,
-    "hit": 254,
-    "interrupted": 2150
+    "dodged": 25466,
+    "hit": 251,
+    "interrupted": 2013
   },
   "dodgeEpisodes": {
-    "claude": 10039,
-    "gemini": 8564,
-    "gpt": 5979,
-    "deepseek": 1875,
-    "doubao": 1189
+    "claude": 9750,
+    "gemini": 7173,
+    "gpt": 6922,
+    "deepseek": 2919,
+    "doubao": 966
   }
 }
