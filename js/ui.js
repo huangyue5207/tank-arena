@@ -27,6 +27,20 @@ export function formatSeriesKills(kills) {
   return `total ${kills}`;
 }
 
+export function formatBgmButton(state) {
+  const status = state?.status ?? 'off';
+  if (status === 'playing') {
+    return { text: '♪ BGM', title: '关闭背景音乐', pressed: true, className: 'is-on', hidden: false };
+  }
+  if (status === 'locked') {
+    return { text: '♪ BGM ▸', title: '点击开启背景音乐', pressed: false, className: 'is-locked', hidden: false };
+  }
+  if (status === 'unsupported') {
+    return { text: '♪ OFF', title: '当前浏览器不支持音频', pressed: false, className: 'is-off', hidden: true };
+  }
+  return { text: '♪ OFF', title: '开启背景音乐', pressed: false, className: 'is-off', hidden: false };
+}
+
 export function buildLabel(src) {
   const match = /[?&]v=(\d+)/.exec(src ?? '');
   return match ? `v${match[1]}` : '';
@@ -61,10 +75,11 @@ function bindSpeedTune(box, { get, set, min, max, step }) {
   refresh();
 }
 
-export function mountUI(root, game) {
+export function mountUI(root, game, music = null) {
   showBuild(root);
   const meta = root.querySelector('#match-meta');
   const timer = root.querySelector('#timer');
+  const btnBgm = root.querySelector('#btn-bgm');
   const scoreRows = root.querySelector('#score-rows');
   const results = root.querySelector('#results');
   const resultsTitle = root.querySelector('#results-title');
@@ -99,6 +114,25 @@ export function mountUI(root, game) {
   speedButtons[4].addEventListener('click', () => setSpeed(game, 4));
   root.querySelector('#btn-restart').addEventListener('click', () => startSeries(game));
   root.querySelector('#btn-skip').addEventListener('click', () => skipToNextGame(game));
+
+  if (btnBgm && music) {
+    const renderBgm = (state) => {
+      const view = formatBgmButton(state);
+      btnBgm.hidden = view.hidden;
+      btnBgm.textContent = view.text;
+      btnBgm.title = view.title;
+      btnBgm.setAttribute('aria-pressed', String(view.pressed));
+      btnBgm.classList.remove('is-on', 'is-locked', 'is-off');
+      btnBgm.classList.add(view.className);
+    };
+    btnBgm.addEventListener('pointerdown', (event) => event.stopPropagation());
+    btnBgm.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+    });
+    btnBgm.addEventListener('click', () => music.toggle());
+    music.onChange(renderBgm);
+    renderBgm(music.getState());
+  }
 
   function update(snapshot) {
     meta.textContent = formatHeader(snapshot.series.gameIndex, snapshot.series.seriesLength);

@@ -4,26 +4,27 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TANK ARENA</title>
-  <link rel="stylesheet" href="css/arena.css?v=41" />
+  <link rel="stylesheet" href="css/arena.css?v=43" />
   <script type="importmap">
   {
     "imports": {
-      "./js/main.js": "./js/main.js?v=41",
-      "./js/game.js": "./js/game.js?v=41",
-      "./js/physics.js": "./js/physics.js?v=41",
-      "./js/render.js": "./js/render.js?v=41",
-      "./js/ui.js": "./js/ui.js?v=41",
-      "./js/map.js": "./js/map.js?v=41",
-      "./js/navigation.js": "./js/navigation.js?v=41",
-      "./js/tactics.js": "./js/tactics.js?v=41",
-      "./js/scoring.js": "./js/scoring.js?v=41",
-      "./js/stats.js": "./js/stats.js?v=41",
-      "./js/script-runtime.js": "./js/script-runtime.js?v=41",
-      "./js/scripts/gpt.js": "./js/scripts/gpt.js?v=41",
-      "./js/scripts/claude.js": "./js/scripts/claude.js?v=41",
-      "./js/scripts/deepseek.js": "./js/scripts/deepseek.js?v=41",
-      "./js/scripts/doubao.js": "./js/scripts/doubao.js?v=41",
-      "./js/scripts/gemini.js": "./js/scripts/gemini.js?v=41"
+      "./js/main.js": "./js/main.js?v=43",
+      "./js/game.js": "./js/game.js?v=43",
+      "./js/physics.js": "./js/physics.js?v=43",
+      "./js/render.js": "./js/render.js?v=43",
+      "./js/ui.js": "./js/ui.js?v=43",
+      "./js/music.js": "./js/music.js?v=43",
+      "./js/map.js": "./js/map.js?v=43",
+      "./js/navigation.js": "./js/navigation.js?v=43",
+      "./js/tactics.js": "./js/tactics.js?v=43",
+      "./js/scoring.js": "./js/scoring.js?v=43",
+      "./js/stats.js": "./js/stats.js?v=43",
+      "./js/script-runtime.js": "./js/script-runtime.js?v=43",
+      "./js/scripts/gpt.js": "./js/scripts/gpt.js?v=43",
+      "./js/scripts/claude.js": "./js/scripts/claude.js?v=43",
+      "./js/scripts/deepseek.js": "./js/scripts/deepseek.js?v=43",
+      "./js/scripts/doubao.js": "./js/scripts/doubao.js?v=43",
+      "./js/scripts/gemini.js": "./js/scripts/gemini.js?v=43"
     }
   }
   </script>
@@ -31,9 +32,12 @@
 <body>
   <div id="app">
     <header id="top-bar">
-      <h1 id="title">TANK ARENA<span id="build">v41</span></h1>
+      <h1 id="title">TANK ARENA<span id="build">v43</span></h1>
       <div id="match-meta">OLD RULES  Free-for-all  game 1/100</div>
-      <div id="timer">0:00.0</div>
+      <div id="top-right">
+        <button type="button" id="btn-bgm" class="is-locked" aria-pressed="false" title="点击开启背景音乐">♪ BGM ▸</button>
+        <div id="timer">0:00.0</div>
+      </div>
     </header>
     <div id="stage">
       <canvas id="arena" width="1200" height="700"></canvas>
@@ -91,6 +95,6 @@
       <button type="button" id="btn-skip">跳过本局</button>
     </div>
   </div>
-  <script type="module" src="js/main.js?v=41"></script>
+  <script type="module" src="js/main.js?v=43"></script>
 </body>
 </html>

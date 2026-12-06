@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { buildLabel, formatHeader, formatKillBadge, formatSeriesKills } from '../js/ui.js';
+import { buildLabel, formatBgmButton, formatHeader, formatKillBadge, formatSeriesKills } from '../js/ui.js';
 import { formatTimer } from '../js/stats.js';
 import { formatPoints } from '../js/scoring.js';
 import { renderWorld } from '../js/render.js';
@@ -14,6 +14,10 @@ test('HUD copy matches the video strings', () => {
   assert.equal(formatKillBadge(2), 'K2');
   assert.equal(formatSeriesKills(0), 'total 0');
   assert.equal(formatSeriesKills(12), 'total 12');
+  assert.equal(formatBgmButton({ status: 'playing' }).text, '♪ BGM');
+  assert.equal(formatBgmButton({ status: 'locked' }).text, '♪ BGM ▸');
+  assert.equal(formatBgmButton({ status: 'off' }).text, '♪ OFF');
+  assert.equal(formatBgmButton({ status: 'unsupported' }).hidden, true);
   assert.equal(formatTimer(67.9), '1:07.9');
   assert.equal(formatPoints(8.5), '8.5');
 });
@@ -160,6 +164,7 @@ test('the page exposes live speed controls and versions every module', () => {
   assert.match(html, /K this game · total this series/);
   assert.match(html, /title="kills this series"/);
   assert.match(html, /class="series-kills"/);
+  assert.match(html, /id="btn-bgm"/);
   assert.match(css, /#stage\s*\{[^}]*display:\s*flex/);
   assert.match(css, /#scoreboard\s*\{[^}]*position:\s*static/);
   assert.match(css, /#arena\s*\{[^}]*max-width:\s*calc\(100% - 308px\)/);
