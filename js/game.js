@@ -28,9 +28,11 @@ function emptyPoints() {
   return o;
 }
 
-export function createGame() {
+export function createGame({ replay = null } = {}) {
   const game = {
     series: createSeriesState(TANK_IDS),
+    seriesNumber: 1,
+    replay,
     world: null,
     runtime: null,
     stats: null,
@@ -68,10 +70,12 @@ export function startMatch(game) {
   game.matchPoints = emptyPoints();
   game.pointFlash = null;
   game.resultGameIndex = game.series.gameIndex;
+  game.replay?.start(game.world, game.series, game.seriesNumber);
 }
 
 export function startSeries(game) {
   game.series = createSeriesState(TANK_IDS);
+  game.seriesNumber += 1;
   game.behaviorLog = [];
   startMatch(game);
 }
@@ -145,6 +149,7 @@ function finishMatch(game, result) {
   for (const tank of game.world.tanks) {
     game.series.kills[tank.id] = (game.series.kills[tank.id] ?? 0) + tank.kills;
   }
+  game.replay?.finish(record, game.results.title, game.series.totals);
   console.info(`BEHAVIOR ${JSON.stringify(record)}`);
 }
 
@@ -182,6 +187,7 @@ export function tick(game, realDt) {
     recordEvents(game.stats, events);
     recordModes(game.stats, commands, game.world.time, TICK_DT);
     recordDodges(game.stats, commands, game.world, events, TICK_DT);
+    game.replay?.frame(game.world, events);
     allEvents.push(...events);
     evaluateEnd(game, events);
   }

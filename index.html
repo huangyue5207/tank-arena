@@ -4,27 +4,31 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TANK ARENA</title>
-  <link rel="stylesheet" href="css/arena.css?v=43" />
+  <link rel="stylesheet" href="css/arena.css?v=44" />
   <script type="importmap">
   {
     "imports": {
-      "./js/main.js": "./js/main.js?v=43",
-      "./js/game.js": "./js/game.js?v=43",
-      "./js/physics.js": "./js/physics.js?v=43",
-      "./js/render.js": "./js/render.js?v=43",
-      "./js/ui.js": "./js/ui.js?v=43",
-      "./js/music.js": "./js/music.js?v=43",
-      "./js/map.js": "./js/map.js?v=43",
-      "./js/navigation.js": "./js/navigation.js?v=43",
-      "./js/tactics.js": "./js/tactics.js?v=43",
-      "./js/scoring.js": "./js/scoring.js?v=43",
-      "./js/stats.js": "./js/stats.js?v=43",
-      "./js/script-runtime.js": "./js/script-runtime.js?v=43",
-      "./js/scripts/gpt.js": "./js/scripts/gpt.js?v=43",
-      "./js/scripts/claude.js": "./js/scripts/claude.js?v=43",
-      "./js/scripts/deepseek.js": "./js/scripts/deepseek.js?v=43",
-      "./js/scripts/doubao.js": "./js/scripts/doubao.js?v=43",
-      "./js/scripts/gemini.js": "./js/scripts/gemini.js?v=43"
+      "./js/main.js": "./js/main.js?v=44",
+      "./js/game.js": "./js/game.js?v=44",
+      "./js/physics.js": "./js/physics.js?v=44",
+      "./js/render.js": "./js/render.js?v=44",
+      "./js/ui.js": "./js/ui.js?v=44",
+      "./js/music.js": "./js/music.js?v=44",
+      "./js/replay.js": "./js/replay.js?v=44",
+      "./js/replay-archive.js": "./js/replay-archive.js?v=44",
+      "./js/replay-ui.js": "./js/replay-ui.js?v=44",
+      "./js/replay-video.js": "./js/replay-video.js?v=44",
+      "./js/map.js": "./js/map.js?v=44",
+      "./js/navigation.js": "./js/navigation.js?v=44",
+      "./js/tactics.js": "./js/tactics.js?v=44",
+      "./js/scoring.js": "./js/scoring.js?v=44",
+      "./js/stats.js": "./js/stats.js?v=44",
+      "./js/script-runtime.js": "./js/script-runtime.js?v=44",
+      "./js/scripts/gpt.js": "./js/scripts/gpt.js?v=44",
+      "./js/scripts/claude.js": "./js/scripts/claude.js?v=44",
+      "./js/scripts/deepseek.js": "./js/scripts/deepseek.js?v=44",
+      "./js/scripts/doubao.js": "./js/scripts/doubao.js?v=44",
+      "./js/scripts/gemini.js": "./js/scripts/gemini.js?v=44"
     }
   }
   </script>
@@ -32,9 +36,10 @@
 <body>
   <div id="app">
     <header id="top-bar">
-      <h1 id="title">TANK ARENA<span id="build">v43</span></h1>
+      <h1 id="title">TANK ARENA<span id="build">v44</span></h1>
       <div id="match-meta">OLD RULES  Free-for-all  game 1/100</div>
       <div id="top-right">
+        <button type="button" id="btn-replays" aria-haspopup="dialog">精彩回放 <span id="replay-count">0</span></button>
         <button type="button" id="btn-bgm" class="is-locked" aria-pressed="false" title="点击开启背景音乐">♪ BGM ▸</button>
         <div id="timer">0:00.0</div>
       </div>
@@ -95,6 +100,31 @@
       <button type="button" id="btn-skip">跳过本局</button>
     </div>
   </div>
-  <script type="module" src="js/main.js?v=43"></script>
+  <dialog id="replay-library" aria-labelledby="replay-heading">
+    <header class="replay-header">
+      <h2 id="replay-heading">精彩回放</h2>
+      <form method="dialog"><button type="submit" autofocus>关闭</button></form>
+    </header>
+    <p class="replay-note">达标对局会自动保存在当前浏览器。下载时导出整局画面，不含 BGM。</p>
+    <p id="replay-status" role="status"></p>
+    <div id="replay-export" hidden>
+      <output id="replay-export-status" aria-live="off"></output>
+      <button type="button" id="replay-cancel" hidden>取消</button>
+      <a id="replay-download" hidden>保存视频</a>
+    </div>
+    <div id="replay-content">
+      <ul id="replay-list"><li>正在读取本地回放…</li></ul>
+      <section id="replay-viewer" aria-label="回放预览" hidden>
+        <canvas id="replay-canvas" aria-label="对局回放画面"></canvas>
+        <div class="replay-controls">
+          <button type="button" id="replay-play">播放</button>
+          <input type="range" id="replay-seek" aria-label="回放时间" min="0" max="0" step="any" value="0" />
+          <output id="replay-position" for="replay-seek" aria-live="off"></output>
+        </div>
+        <ul id="replay-markers"></ul>
+      </section>
+    </div>
+  </dialog>
+  <script type="module" src="js/main.js?v=44"></script>
 </body>
 </html>
