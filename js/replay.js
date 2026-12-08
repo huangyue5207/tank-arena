@@ -6,8 +6,7 @@ const EPS = 0.00055; // Dodge times in the behavior log are rounded to milliseco
 const NAMES = { gpt: 'GPT', claude: 'Claude', gemini: 'Gemini', deepseek: 'DeepSeek', doubao: '豆包' };
 const TOP = new Set(['gpt', 'claude', 'gemini']);
 const COUNTER_S = 3;
-const STREAK_S = 5;
-const PRESSURE_S = 0.65;
+const MIN_DODGE_BULLETS = 5;
 const PRIOR_S = 0.2;
 const PASS_TAIL_S = 0.35;
 const NEAR_EXTRA = 6;
@@ -189,18 +188,9 @@ function dodgePasses(replay, dodge, tank, deathTime) {
   return [...passes.values()];
 }
 
-function overlappingPressure(passes, first, last, deaths) {
-  const nearby = passes.filter(({ time, owner }) => time >= first - 1 && time <= last && time < (deaths.get(owner) ?? Infinity));
-  for (const [i, a] of nearby.entries()) {
-    const b = nearby.slice(i + 1).find((b) => b.owner !== a.owner && Math.abs(a.time - b.time) <= PRESSURE_S);
-    if (b) return Math.min(a.time, b.time);
-  }
-  return null;
-}
-
 export function analyzeReplay({ replay, behavior, events }) {
   const marks = [];
-  const pressure = new Map();
+  const passesByTank = new Map();
   const deaths = new Map();
   const shots = new Map();
   const kills = [];
@@ -217,9 +207,9 @@ export function analyzeReplay({ replay, behavior, events }) {
     if (tank < 0) continue;
     const passes = dodgePasses(replay, dodge, tank, deaths.get(dodge.tank) ?? Infinity);
     if (!passes.length) continue;
-    if (!pressure.has(dodge.tank)) pressure.set(dodge.tank, []);
-    pressure.get(dodge.tank).push(...passes);
-    if (passes.length >= 2 && passes.some(isTight)) {
+    if (!passesByTank.has(dodge.tank)) passesByTank.set(dodge.tank, []);
+    passesByTank.get(dodge.tank).push(...passes);
+    if (passes.length >= MIN_DODGE_BULLETS && passes.some(isTight)) {
       marks.push({
         type: 'multi-dodge', tank: dodge.tank, start: dodge.t0,
         end: Math.max(dodge.t1, ...passes.map(({ time }) => time)),
@@ -228,42 +218,21 @@ export function analyzeReplay({ replay, behavior, events }) {
     }
   }
 
-  const streaks = new Map();
-  for (const kill of kills) {
-    const { killerId: tank, victimId, time } = kill;
-    const passes = pressure.get(tank) ?? [];
-    if ((tank === 'deepseek' || tank === 'doubao') && TOP.has(victimId) && (deaths.get(tank) ?? Infinity) > time) {
-      const shot = shots.get(kill.bulletId);
-      const pass = shot?.tankId === tank && passes
-        .filter((p) => p.owner === victimId && isTight(p) && p.time + EPS < shot.time && time - p.time <= COUNTER_S)
-        .sort((a, b) => b.time - a.time)[0];
-      if (pass) marks.push({
-        type: 'counterkill', tank, start: pass.time, end: time,
-        reason: `${NAMES[tank]} 擦身躲过 ${NAMES[victimId]} 的来弹，随后开火反杀。`,
-      });
-    }
-
-    const recent = (streaks.get(tank) ?? []).filter((entry) => time - entry.time <= STREAK_S);
-    recent.push(kill);
-    streaks.set(tank, recent);
-    const opponents = new Set(recent.map((entry) => entry.victimId));
-    if (opponents.size < 2) continue;
-    const firstKill = recent[0].time;
-    const underPressureAt = overlappingPressure(passes, firstKill, time, deaths);
-    const start = Math.min(firstKill, underPressureAt ?? firstKill);
-    const many = underPressureAt != null;
-    const mark = {
-      type: many ? 'outnumbered' : 'streak', tank, firstKill, start, end: time,
-      reason: `${NAMES[tank]} ${many ? '顶住多辆坦克的来弹，' : ''}5 秒内连杀 ${opponents.size} 辆对手。`,
-    };
-    const preceding = marks.findIndex((item) => item.tank === tank && item.firstKill === firstKill);
-    if (preceding >= 0) marks[preceding] = mark;
-    else marks.push(mark);
+  for (const { killerId: tank, victimId, time, bulletId } of kills) {
+    if ((tank !== 'deepseek' && tank !== 'doubao') || !TOP.has(victimId) || (deaths.get(tank) ?? Infinity) <= time) continue;
+    const shot = shots.get(bulletId);
+    const passes = passesByTank.get(tank) ?? [];
+    const pass = shot?.tankId === tank && passes
+      .filter((p) => p.owner === victimId && isTight(p) && p.time + EPS < shot.time && time - p.time <= COUNTER_S)
+      .sort((a, b) => b.time - a.time)[0];
+    if (pass) marks.push({
+      type: 'counterkill', tank, start: pass.time, end: time,
+      reason: `${NAMES[tank]} 擦身躲过 ${NAMES[victimId]} 的来弹，随后开火反杀。`,
+    });
   }
 
   marks.sort((a, b) => a.start - b.start);
-  const best = ['counterkill', 'outnumbered', 'multi-dodge', 'streak']
-    .map((type) => marks.find((mark) => mark.type === type)).find(Boolean);
+  const best = marks.find((mark) => mark.type === 'counterkill') ?? marks[0];
   return { marks, reason: best?.reason ?? '', tanks: behavior.tanks };
 }
 

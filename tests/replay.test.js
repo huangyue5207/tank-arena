@@ -11,7 +11,7 @@ const tanks = ['doubao', 'claude', 'gemini', 'gpt', 'deepseek'].map((id) => ({
 
 function fixture({
   second = 'gemini', death = false, bounce = false, shot = 1.6, kills = [],
-  segment = 'dodged', dodgeEnd = 1.4, secondStarts = 1,
+  segment = 'dodged', dodgeEnd = 1.4, secondStarts = 1, extraBullets = 0,
 } = {}) {
   let packet;
   const capture = createReplayCapture((value) => { packet = value; }, 16);
@@ -28,6 +28,9 @@ function fixture({
         id: 2, ownerId: second, x: (time - 1.2) * 180, y: 0, alive: true,
         bounces: bounce ? i % 2 : 0,
       }] : []),
+      ...Array.from({ length: extraBullets }, (_, j) => ({
+        id: j + 3, ownerId: 'gpt', x: (time - 1.2 - j * 0.01) * 180, y: 0, bounces: 0, alive: true,
+      })),
     ] : [];
     const events = kills.filter((event) => Math.round(event.time * 60) === i);
     if (i === Math.round(shot * 60)) events.push({ type: 'fire', time: shot, bulletId: 11, tankId: 'doubao' });
@@ -58,16 +61,22 @@ test('capture stores independent initial, middle and final frames and series met
   assert.equal(replay.finalTotals.doubao, 2);
 });
 
-test('multi-bullet dodge counts real distinct enemy passes, not own or obstructed trajectories', () => {
-  const analyzed = analyzeReplay(fixture());
+test('one move must dodge at least five distinct enemy bullets to qualify', () => {
+  const analyzed = analyzeReplay(fixture({ extraBullets: 3 }));
   assert.deepEqual(analyzed.marks.map((mark) => mark.type), ['multi-dodge']);
   assert.ok(analyzed.marks[0].end > analyzed.marks[0].start);
-  assert.match(analyzed.reason, /豆包.*2 发/);
+  assert.match(analyzed.reason, /豆包.*5 发/);
   assert.equal(analyzed.tanks.doubao.shots, 1);
-  assert.deepEqual(types(fixture({ second: 'doubao' })), []);
-  assert.deepEqual(types(fixture({ bounce: true })), []);
-  assert.deepEqual(types(fixture({ death: true })), []);
-  assert.deepEqual(types(fixture({ segment: 'interrupted' })), []);
+  assert.match(analyzeReplay(fixture({ extraBullets: 4 })).reason, /豆包.*6 发/);
+  assert.deepEqual(types(fixture({ extraBullets: 2 })), []);
+});
+
+test('own bullets and obstructed trajectories do not count toward five dodges', () => {
+  const five = { extraBullets: 3 };
+  assert.deepEqual(types(fixture({ ...five, second: 'doubao' })), []);
+  assert.deepEqual(types(fixture({ ...five, bounce: true })), []);
+  assert.deepEqual(types(fixture({ ...five, death: true })), []);
+  assert.deepEqual(types(fixture({ ...five, segment: 'interrupted' })), []);
 });
 
 test('underdog counterkill requires a close pass from that opponent and a newly fired shot', () => {
@@ -78,21 +87,25 @@ test('underdog counterkill requires a close pass from that opponent and a newly 
 });
 
 test('a dodge can finish just before the existing bullets pass, but cannot take credit for new shots', () => {
-  const short = { dodgeEnd: 1.1 };
+  const short = { dodgeEnd: 1.1, extraBullets: 3 };
   assert.deepEqual(types(fixture(short)), ['multi-dodge']);
   const mark = analyzeReplay(fixture(short)).marks[0];
   assert.ok(mark.end > short.dodgeEnd);
   assert.deepEqual(types(fixture({ ...short, secondStarts: 1.12 })), []);
-  assert.deepEqual(types(fixture({ ...short, second: null, kills: [kill('claude', 2)] })), ['counterkill']);
+  assert.deepEqual(types(fixture({ dodgeEnd: 1.1, second: null, kills: [kill('claude', 2)] })), ['counterkill']);
 });
 
-test('distinct opponent kills form a streak; overlapping threat sources distinguish one-v-many', () => {
+test('kill streaks do not qualify, even under pressure from multiple opponents', () => {
+  const kills = [kill('claude', 2, 12), kill('gemini', 3, 13)];
+  assert.deepEqual(types(fixture({ second: null, kills })), []);
+  assert.deepEqual(types(fixture({ kills })), []);
+});
+
+test('only the qualifying counterkill and dodge are marked in a match that also has a kill streak', () => {
   const kills = [kill('claude', 2), kill('gemini', 3, 12)];
-  assert.deepEqual(types(fixture({ second: null, kills })), ['counterkill', 'streak']);
-  assert.deepEqual(types(fixture({ kills })), ['counterkill', 'multi-dodge', 'outnumbered']);
-  const many = analyzeReplay(fixture({ kills })).marks.find((mark) => mark.type === 'outnumbered');
-  assert.ok(many.start < kills[0].time, 'the marker includes the incoming threat, not just the first kill');
-  assert.deepEqual(types(fixture({ second: null, kills: [kill('doubao', 2), kill('gemini', 3, 12)] })), []);
+  const analyzed = analyzeReplay(fixture({ extraBullets: 3, kills }));
+  assert.deepEqual(analyzed.marks.map((mark) => mark.type).sort(), ['counterkill', 'multi-dodge']);
+  assert.match(analyzed.reason, /反杀/);
 });
 
 test('live game submits one intact replay on results, discarding the skipped in-progress match', (t) => {

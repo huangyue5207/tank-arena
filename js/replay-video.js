@@ -10,6 +10,7 @@ const RESULT_SECONDS = 2;
 const HIGHLIGHT_TYPES = {
   'multi-dodge': '精彩走位',
   counterkill: '极限反杀',
+  // Keep the labels for replays already saved under the old rules.
   streak: '连续击杀',
   outnumbered: '一打多',
 };
