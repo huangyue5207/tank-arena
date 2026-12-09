@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createReplayRenderer } from '../js/replay-video.js';
+
+function mockCtx() {
+  const calls = [];
+  return {
+    calls,
+    fillStyle: '',
+    font: '',
+    textAlign: '',
+    textBaseline: '',
+    save() { calls.push(['save']); },
+    restore() { calls.push(['restore']); },
+    translate() {},
+    fillRect(...args) { calls.push(['fillRect', ...args]); },
+    fillText(...args) { calls.push(['fillText', ...args]); },
+    measureText(text) { return { width: text.length * 16 }; },
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    stroke() {},
+    arc() {},
+    fill() {},
+    rotate() {},
+    strokeRect() {},
+    closePath() {},
+    rect() {},
+    roundRect() {},
+  };
+}
+
+function replay() {
+  return {
+    version: 1,
+    duration: 1,
+    frames: new Float32Array([0, 10, 20, 0, 0, 1, 0]),
+    offsets: new Uint32Array([0]),
+    tanks: [{ id: 'gpt', name: 'gpt', color: '#e53935' }],
+    walls: [],
+    initialTotals: { gpt: 0 },
+    finalTotals: { gpt: 1 },
+    resultTitle: '本局结果：gpt 获胜 (1.0 秒)',
+    report: {
+      title: '本局结果：gpt 获胜 (1.0 秒)',
+      behaviorLine: 'gpt: 前 60% 的时间里 0% 原地不动，整局未开火，最近一颗敌弹离它 无',
+      killLogLines: ['0.4秒 gpt 击杀 claude，1 次反弹'],
+    },
+  };
+}
+
+test('highlight playback does not draw a caption under the arena', () => {
+  const ctx = mockCtx();
+  const canvas = { getContext: () => ctx };
+  const source = replay();
+  source.duration = 4;
+  const draw = createReplayRenderer(canvas, source, {
+    seriesNumber: 1,
+    gameIndex: 2,
+    marks: [{ type: 'multikill', start: 0.2, end: 1.2, reason: 'GPT 本局击杀 3 个目标。' }],
+  });
+  draw(0.5);
+  const text = ctx.calls.filter((call) => call[0] === 'fillText').map((call) => String(call[1]));
+  assert.equal(text.some((line) => line.includes('GPT 本局击杀 3 个目标')), false);
+});
+
+test('the replay ending draws the same match report as the live results screen', () => {
+  const ctx = mockCtx();
+  const canvas = { getContext: () => ctx };
+  const draw = createReplayRenderer(canvas, replay(), { seriesNumber: 1, gameIndex: 2, marks: [] });
+  const textOf = () => ctx.calls.filter((call) => call[0] === 'fillText').map((call) => call[1]);
+  draw(0);
+  assert.equal(textOf().includes('0.4秒 gpt 击杀 claude，1 次反弹'), false);
+  draw(1);
+  const text = textOf();
+  assert.ok(text.includes('本局结果：gpt 获胜 (1.0 秒)'));
+  assert.ok(text.some((line) => line.includes('前 60%')));
+  assert.ok(text.includes('0.4秒 gpt 击杀 claude，1 次反弹'));
+});

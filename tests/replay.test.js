@@ -137,11 +137,16 @@ test('live game submits one intact replay on results, discarding the skipped in-
   const game = createGame({ replay: createReplayCapture((packet) => submitted.push(packet), 16) });
   skipToNextGame(game);
   for (const tank of game.world.tanks) tank.alive = tank.id === 'gpt';
+  game.stats.kills.push({ time: 0.4, killerId: 'gpt', victimId: 'claude', bounces: 1 });
   tick(game, TICK_DT);
   tick(game, 1);
   assert.equal(submitted.length, 1);
   assert.equal(submitted[0].replay.gameIndex, 2);
   assert.equal(submitted[0].behavior.winnerId, 'gpt');
+  assert.match(submitted[0].replay.report.title, /本局结果：gpt 获胜/);
+  assert.match(submitted[0].replay.report.behaviorLine, /前 60%/);
+  assert.deepEqual(submitted[0].replay.report.killLogLines, ['0.4秒 gpt 击杀 claude，1 次反弹']);
+  assert.equal(submitted[0].replay.resultTitle, submitted[0].replay.report.title);
   assert.equal(replayWorld(submitted[0].replay, 0).tanks.filter((tank) => tank.alive).length, 5);
   assert.equal(replayWorld(submitted[0].replay, 1).tanks.filter((tank) => tank.alive).length, 1);
 });

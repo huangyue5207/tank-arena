@@ -61,14 +61,21 @@ export function createReplayCapture(submit, hitRadius) {
       frame(world);
     },
     frame,
-    finish(behavior, resultTitle, totals) {
+    finish(behavior, results, totals) {
       if (!match) return;
       const { count, used, frames, offsets, tankIndex, events, ...meta } = match;
       match = null;
+      const report = typeof results === 'string' || results == null
+        ? { title: results ?? '', behaviorLine: null, killLogLines: [] }
+        : {
+          title: results.title ?? '',
+          behaviorLine: results.behaviorLine ?? null,
+          killLogLines: [...(results.killLogLines ?? [])],
+        };
       submit({
         replay: {
           ...meta, version: 1, duration: frames[offsets[count - 1]], frames: frames.slice(0, used),
-          offsets: offsets.slice(0, count), resultTitle, finalTotals: { ...totals },
+          offsets: offsets.slice(0, count), resultTitle: report.title, report, finalTotals: { ...totals },
         },
         behavior,
         events,

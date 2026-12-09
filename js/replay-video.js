@@ -6,7 +6,7 @@ import { replayWorld } from './replay.js';
 const HEADER = 54;
 const FOOTER = 60;
 const FPS = 30;
-const RESULT_SECONDS = 2;
+const RESULT_SECONDS = 3;
 const HIGHLIGHT_TYPES = {
   'multi-dodge': '精彩走位',
   counterkill: '极限反杀',
@@ -30,6 +30,62 @@ export function listHighlightLines(details) {
   }));
 }
 
+function wrapText(ctx, text, maxWidth) {
+  if (!text) return [];
+  const width = (value) => ctx.measureText(value).width;
+  if (width(text) <= maxWidth) return [text];
+  const lines = [];
+  let line = '';
+  for (const char of text) {
+    const next = line + char;
+    if (line && width(next) > maxWidth) {
+      lines.push(line);
+      line = char;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+export function drawMatchReport(ctx, report) {
+  const title = report?.title || '';
+  const behavior = report?.behaviorLine || '';
+  const kills = report?.killLogLines ?? [];
+  if (!title && !behavior && !kills.length) return;
+  const textWidth = Math.min(688, WORLD_WIDTH - 120);
+  ctx.save();
+  ctx.font = '16px system-ui, sans-serif';
+  const body = [
+    ...wrapText(ctx, behavior, textWidth),
+    ...kills.flatMap((line) => wrapText(ctx, line, textWidth)),
+  ];
+  ctx.font = 'bold 32px system-ui, sans-serif';
+  const titleLines = wrapText(ctx, title, textWidth);
+  const panelW = Math.min(760, WORLD_WIDTH - 48);
+  const panelH = 56 + titleLines.length * 42 + body.length * 28;
+  const x = (WORLD_WIDTH - panelW) / 2;
+  const y = HEADER + Math.max(12, (WORLD_HEIGHT - panelH) / 2);
+  ctx.fillStyle = 'rgba(32, 32, 32, 0.88)';
+  ctx.fillRect(x, y, panelW, panelH);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  let cursor = y + 28;
+  ctx.fillStyle = '#f5c242';
+  for (const line of titleLines) {
+    ctx.fillText(line, WORLD_WIDTH / 2, cursor);
+    cursor += 42;
+  }
+  ctx.font = '16px system-ui, sans-serif';
+  ctx.fillStyle = '#fff';
+  for (const line of body) {
+    ctx.fillText(line, WORLD_WIDTH / 2, cursor);
+    cursor += 28;
+  }
+  ctx.restore();
+}
+
 export function createReplayRenderer(canvas, replay, details) {
   canvas.width = WORLD_WIDTH;
   canvas.height = WORLD_HEIGHT + HEADER + FOOTER;
@@ -38,7 +94,6 @@ export function createReplayRenderer(canvas, replay, details) {
   return (time) => {
     const world = replayWorld(replay, time);
     const atEnd = time >= replay.duration;
-    const mark = details.marks.find(({ start, end }) => time >= start && time <= end + 1);
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.save();
@@ -63,10 +118,7 @@ export function createReplayRenderer(canvas, replay, details) {
     ctx.textAlign = 'right';
     ctx.fillText('K 本局击杀 · P 系列积分', WORLD_WIDTH - 20, footerY + 25);
     ctx.textAlign = 'left';
-    if (atEnd || mark) {
-      ctx.fillStyle = '#111';
-      ctx.fillText(atEnd ? replay.resultTitle : `${highlightLabel(mark.type)}：${mark.reason}`, 20, footerY + 48);
-    }
+    if (atEnd) drawMatchReport(ctx, replay.report ?? { title: replay.resultTitle, behaviorLine: null, killLogLines: [] });
   };
 }
 

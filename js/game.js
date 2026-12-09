@@ -149,7 +149,7 @@ function finishMatch(game, result) {
   for (const tank of game.world.tanks) {
     game.series.kills[tank.id] = (game.series.kills[tank.id] ?? 0) + tank.kills;
   }
-  game.replay?.finish(record, game.results.title, game.series.totals);
+  game.replay?.finish(record, game.results, game.series.totals);
   console.info(`BEHAVIOR ${JSON.stringify(record)}`);
 }
 
