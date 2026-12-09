@@ -7,6 +7,7 @@ const NAMES = { gpt: 'GPT', claude: 'Claude', gemini: 'Gemini', deepseek: 'DeepS
 const TOP = new Set(['gpt', 'claude', 'gemini']);
 const COUNTER_S = 3;
 const MIN_DODGE_BULLETS = 5;
+const MIN_KILLS = 3;
 const PRIOR_S = 0.2;
 const PASS_TAIL_S = 0.35;
 const NEAR_EXTRA = 6;
@@ -231,8 +232,26 @@ export function analyzeReplay({ replay, behavior, events }) {
     });
   }
 
+  const killsByTank = new Map();
+  for (const kill of kills) {
+    const scored = killsByTank.get(kill.killerId) ?? [];
+    if (scored.some((item) => item.victimId === kill.victimId)) continue;
+    scored.push(kill);
+    killsByTank.set(kill.killerId, scored);
+    if (scored.length < MIN_KILLS) continue;
+    const mark = {
+      type: 'multikill', tank: kill.killerId, start: scored[0].time, end: kill.time,
+      reason: `${NAMES[kill.killerId]} 本局击杀 ${scored.length} 个目标。`,
+    };
+    const preceding = marks.findIndex((item) => item.type === 'multikill' && item.tank === kill.killerId);
+    if (preceding >= 0) marks[preceding] = mark;
+    else marks.push(mark);
+  }
+
   marks.sort((a, b) => a.start - b.start);
-  const best = marks.find((mark) => mark.type === 'counterkill') ?? marks[0];
+  const best = marks.find((mark) => mark.type === 'counterkill')
+    ?? marks.find((mark) => mark.type === 'multikill')
+    ?? marks[0];
   return { marks, reason: best?.reason ?? '', tanks: behavior.tanks };
 }
 

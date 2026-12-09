@@ -1,5 +1,5 @@
 import { createReplayArchive, createReplayStore } from './replay-archive.js';
-import { canExportReplay, createReplayRenderer, exportReplayVideo, highlightLabel } from './replay-video.js';
+import { canExportReplay, createReplayRenderer, exportReplayVideo, highlightLabel, listHighlightLines } from './replay-video.js';
 import { formatTimer } from './stats.js';
 
 function node(tag, text, className) {
@@ -54,19 +54,26 @@ export function mountReplayLibrary(root) {
     }
     const sorted = [...entries.values()].sort((a, b) => b.recordedAt - a.recordedAt);
     list.replaceChildren(...sorted.map((details) => {
-      const { seriesNumber, gameIndex, resultTitle, reason, marks, recordedAt } = details;
+      const { seriesNumber, gameIndex, resultTitle, marks, recordedAt } = details;
       const item = node('li', '', 'replay-entry');
       const title = node('h3', `系列 ${seriesNumber} · 第 ${gameIndex} 局`);
       const date = node('time', new Date(recordedAt).toLocaleString(), 'replay-date');
       date.dateTime = new Date(recordedAt).toISOString();
-      const reasonLine = node('p', reason, 'replay-reason');
-      const times = node('p', marks.map((mark) => formatTimer(mark.start)).join(' · '), 'replay-times');
+      const highlights = node('ul', '', 'replay-marks');
+      for (const [index, line] of listHighlightLines(details).entries()) {
+        const row = node('li');
+        if (line.time) {
+          row.append(button(`${line.time} · ${line.label}`, () => showPreview(details, marks[index].start)));
+        }
+        row.append(node('p', line.reason, 'replay-reason'));
+        highlights.append(row);
+      }
       const actions = node('div', '', 'replay-actions');
       const viewButton = button('查看回放', () => showPreview(details));
       const downloadButton = button('下载视频', () => startExport(details));
       downloadButton.disabled = !exportSupported || !!activeExport;
       actions.append(viewButton, downloadButton);
-      item.append(title, date, node('p', resultTitle), reasonLine, times, actions);
+      item.append(title, date, node('p', resultTitle), highlights, actions);
       return item;
     }));
   }
@@ -99,7 +106,12 @@ export function mountReplayLibrary(root) {
     animation = requestAnimationFrame(tick);
   }
 
-  async function showPreview(details) {
+  async function showPreview(details, start = 0) {
+    if (preview?.id === details.id) {
+      stopPreview();
+      showTime(start);
+      return;
+    }
     stopPreview();
     preview = null;
     viewer.hidden = true;
@@ -108,7 +120,7 @@ export function mountReplayLibrary(root) {
       const replay = await store.load(details.id);
       if (token !== previewRequest) return;
       if (replay?.version !== 1) throw new Error('无法读取此回放的画面数据。');
-      preview = { duration: replay.duration, time: 0, draw: createReplayRenderer(canvas, replay, details) };
+      preview = { id: details.id, duration: replay.duration, time: 0, draw: createReplayRenderer(canvas, replay, details) };
       seek.max = String(preview.duration);
       markers.replaceChildren(...details.marks.map((mark) => {
         const marker = button(`${formatTimer(mark.start)} · ${highlightLabel(mark.type)}`, () => {
@@ -119,7 +131,7 @@ export function mountReplayLibrary(root) {
         item.append(marker, node('span', ` ${mark.reason}`));
         return item;
       }));
-      showTime(0);
+      showTime(start);
       viewer.hidden = false;
       viewer.scrollIntoView({ block: 'nearest' });
     } catch (error) {

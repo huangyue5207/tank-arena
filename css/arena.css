@@ -384,6 +384,9 @@ html, body {
 .replay-entry { padding: 8px; border: 1px solid #e1e1e1; border-radius: 5px; margin-bottom: 5px; }
 .replay-entry h3 { margin: 0 0 4px; font-size: 14px; }
 .replay-date { font-size: 11px; }
+.replay-marks { margin: 6px 0 0; padding: 0; list-style: none; }
+.replay-marks li { margin-bottom: 6px; }
+.replay-marks p { margin: 2px 0 0; }
 .replay-reason { font-weight: 600; }
 .replay-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 #replay-canvas { display: block; width: 100%; background: #fff; border: 1px solid #eee; }

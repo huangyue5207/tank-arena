@@ -10,6 +10,7 @@ const RESULT_SECONDS = 2;
 const HIGHLIGHT_TYPES = {
   'multi-dodge': '精彩走位',
   counterkill: '极限反杀',
+  multikill: '多目标击杀',
   // Keep the labels for replays already saved under the old rules.
   streak: '连续击杀',
   outnumbered: '一打多',
@@ -17,6 +18,16 @@ const HIGHLIGHT_TYPES = {
 
 export function highlightLabel(type) {
   return HIGHLIGHT_TYPES[type] ?? '精彩时刻';
+}
+
+export function listHighlightLines(details) {
+  const marks = details.marks ?? [];
+  if (!marks.length) return details.reason ? [{ time: '', label: '', reason: details.reason }] : [];
+  return marks.map((mark) => ({
+    time: formatTimer(mark.start),
+    label: highlightLabel(mark.type),
+    reason: mark.reason,
+  }));
 }
 
 export function createReplayRenderer(canvas, replay, details) {

@@ -101,6 +101,29 @@ test('kill streaks do not qualify, even under pressure from multiple opponents',
   assert.deepEqual(types(fixture({ kills })), []);
 });
 
+test('any tank that eliminates three or more different targets qualifies for the whole match', () => {
+  const kills = [
+    kill('claude', 1.5, 21, 'gpt'),
+    kill('gemini', 2.5, 22, 'gpt'),
+    kill('deepseek', 3.5, 23, 'gpt'),
+  ];
+  const analyzed = analyzeReplay(fixture({ second: null, kills }));
+  assert.deepEqual(analyzed.marks.map((mark) => mark.type), ['multikill']);
+  assert.equal(analyzed.marks[0].start, 1.5);
+  assert.equal(analyzed.marks[0].end, 3.5);
+  assert.match(analyzed.reason, /GPT 本局击杀 3 个目标/);
+  assert.deepEqual(types(fixture({ second: null, kills: kills.slice(0, 2) })), []);
+  assert.deepEqual(types(fixture({
+    second: null,
+    kills: [...kills.slice(0, 2), kill('gemini', 3.2, 24, 'gpt')],
+  })), []);
+
+  const four = [...kills, kill('doubao', 3.8, 25, 'gpt')];
+  const extended = analyzeReplay(fixture({ second: null, kills: four })).marks[0];
+  assert.equal(extended.end, 3.8);
+  assert.match(extended.reason, /GPT 本局击杀 4 个目标/);
+});
+
 test('only the qualifying counterkill and dodge are marked in a match that also has a kill streak', () => {
   const kills = [kill('claude', 2), kill('gemini', 3, 12)];
   const analyzed = analyzeReplay(fixture({ extraBullets: 3, kills }));
