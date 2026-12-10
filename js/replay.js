@@ -7,7 +7,8 @@ const NAMES = { gpt: 'GPT', claude: 'Claude', gemini: 'Gemini', deepseek: 'DeepS
 const TOP = new Set(['gpt', 'claude', 'gemini']);
 const COUNTER_S = 3;
 const MIN_DODGE_BULLETS = 5;
-const MIN_KILLS = 3;
+const MIN_KILLS = 4;
+const FALLEN_STREAK = 3;
 const PRIOR_S = 0.2;
 const PASS_TAIL_S = 0.35;
 const NEAR_EXTRA = 6;
@@ -255,9 +256,27 @@ export function analyzeReplay({ replay, behavior, events }) {
     else marks.push(mark);
   }
 
+  let run = [];
+  for (const kill of kills) {
+    if (run.at(-1)?.killerId !== kill.killerId) run = [];
+    if (run.some((item) => item.victimId === kill.victimId)) continue;
+    run.push(kill);
+    if (run.length !== FALLEN_STREAK) continue;
+    const tank = kill.killerId;
+    if ((killsByTank.get(tank)?.length ?? 0) >= MIN_KILLS) continue;
+    const revenge = kills.find((item) => item.victimId === tank && item.time > kill.time + EPS);
+    if (!revenge) continue;
+    marks.push({
+      type: 'fallen-streak', tank, start: run[0].time, end: revenge.time,
+      reason: `${NAMES[tank]} 连续击杀 ${FALLEN_STREAK} 个目标后被${NAMES[revenge.killerId]}反杀。`,
+    });
+    run = [];
+  }
+
   marks.sort((a, b) => a.start - b.start);
   const best = marks.find((mark) => mark.type === 'counterkill')
     ?? marks.find((mark) => mark.type === 'multikill')
+    ?? marks.find((mark) => mark.type === 'fallen-streak')
     ?? marks[0];
   return { marks, reason: best?.reason ?? '', tanks: behavior.tanks };
 }

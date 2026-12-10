@@ -4,31 +4,31 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TANK ARENA</title>
-  <link rel="stylesheet" href="css/arena.css?v=49" />
+  <link rel="stylesheet" href="css/arena.css?v=50" />
   <script type="importmap">
   {
     "imports": {
-      "./js/main.js": "./js/main.js?v=49",
-      "./js/game.js": "./js/game.js?v=49",
-      "./js/physics.js": "./js/physics.js?v=49",
-      "./js/render.js": "./js/render.js?v=49",
-      "./js/ui.js": "./js/ui.js?v=49",
-      "./js/music.js": "./js/music.js?v=49",
-      "./js/replay.js": "./js/replay.js?v=49",
-      "./js/replay-archive.js": "./js/replay-archive.js?v=49",
-      "./js/replay-ui.js": "./js/replay-ui.js?v=49",
-      "./js/replay-video.js": "./js/replay-video.js?v=49",
-      "./js/map.js": "./js/map.js?v=49",
-      "./js/navigation.js": "./js/navigation.js?v=49",
-      "./js/tactics.js": "./js/tactics.js?v=49",
-      "./js/scoring.js": "./js/scoring.js?v=49",
-      "./js/stats.js": "./js/stats.js?v=49",
-      "./js/script-runtime.js": "./js/script-runtime.js?v=49",
-      "./js/scripts/gpt.js": "./js/scripts/gpt.js?v=49",
-      "./js/scripts/claude.js": "./js/scripts/claude.js?v=49",
-      "./js/scripts/deepseek.js": "./js/scripts/deepseek.js?v=49",
-      "./js/scripts/doubao.js": "./js/scripts/doubao.js?v=49",
-      "./js/scripts/gemini.js": "./js/scripts/gemini.js?v=49"
+      "./js/main.js": "./js/main.js?v=50",
+      "./js/game.js": "./js/game.js?v=50",
+      "./js/physics.js": "./js/physics.js?v=50",
+      "./js/render.js": "./js/render.js?v=50",
+      "./js/ui.js": "./js/ui.js?v=50",
+      "./js/music.js": "./js/music.js?v=50",
+      "./js/replay.js": "./js/replay.js?v=50",
+      "./js/replay-archive.js": "./js/replay-archive.js?v=50",
+      "./js/replay-ui.js": "./js/replay-ui.js?v=50",
+      "./js/replay-video.js": "./js/replay-video.js?v=50",
+      "./js/map.js": "./js/map.js?v=50",
+      "./js/navigation.js": "./js/navigation.js?v=50",
+      "./js/tactics.js": "./js/tactics.js?v=50",
+      "./js/scoring.js": "./js/scoring.js?v=50",
+      "./js/stats.js": "./js/stats.js?v=50",
+      "./js/script-runtime.js": "./js/script-runtime.js?v=50",
+      "./js/scripts/gpt.js": "./js/scripts/gpt.js?v=50",
+      "./js/scripts/claude.js": "./js/scripts/claude.js?v=50",
+      "./js/scripts/deepseek.js": "./js/scripts/deepseek.js?v=50",
+      "./js/scripts/doubao.js": "./js/scripts/doubao.js?v=50",
+      "./js/scripts/gemini.js": "./js/scripts/gemini.js?v=50"
     }
   }
   </script>
@@ -36,7 +36,7 @@
 <body>
   <div id="app">
     <header id="top-bar">
-      <h1 id="title">TANK ARENA<span id="build">v49</span></h1>
+      <h1 id="title">TANK ARENA<span id="build">v50</span></h1>
       <div id="match-meta">OLD RULES  Free-for-all  game 1/100</div>
       <div id="top-right">
         <button type="button" id="btn-replays" aria-haspopup="dialog">精彩回放 <span id="replay-count">0</span></button>
@@ -106,7 +106,7 @@
       <form method="dialog"><button type="submit" autofocus>关闭</button></form>
     </header>
     <p class="replay-note">达标对局会自动保存在当前浏览器。下载时导出整局画面，不含 BGM。</p>
-    <p class="replay-note">新局入选条件：一次走位躲过至少 5 颗敌弹（至少一颗擦身），DeepSeek／豆包躲弹后反杀 GPT、Claude 或 Gemini，或任一坦克本局击杀至少 3 个目标。</p>
+    <p class="replay-note">新局入选条件：一次走位躲过至少 5 颗敌弹（至少一颗擦身），DeepSeek／豆包躲弹后反杀 GPT、Claude 或 Gemini，任一坦克本局击杀至少 4 个目标，或连续击杀 3 个目标后被反杀。</p>
     <p id="replay-status" role="status"></p>
     <div id="replay-export" hidden>
       <output id="replay-export-status" aria-live="off"></output>
@@ -126,6 +126,6 @@
       </section>
     </div>
   </dialog>
-  <script type="module" src="js/main.js?v=49"></script>
+  <script type="module" src="js/main.js?v=50"></script>
 </body>
 </html>
