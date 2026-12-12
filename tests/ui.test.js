@@ -156,7 +156,7 @@ test('the page exposes live speed controls and versions every module', () => {
   assert.match(ui, /#tune-bullet/);
   assert.match(html, /class="name">gpt</);
   assert.match(html, /class="name">claude</);
-  assert.match(html, /GPT-6\.2 Astra/);
+  assert.match(html, /GPT-6\.3 Astra/);
   assert.match(html, /Claude Fable 5\.2/);
   assert.match(html, /Deepseek-v4-flash-1017/);
   assert.match(html, /Doubao Seed 2\.1 Pro/);

@@ -60,7 +60,8 @@ test('the replay footer uses the flagship model names from the series bar', () =
   const draw = createReplayRenderer(canvas, replay(), { seriesNumber: 1, gameIndex: 2, marks: [] });
   draw(0);
   const text = ctx.calls.filter((call) => call[0] === 'fillText').map((call) => String(call[1]));
-  assert.ok(text.includes('GPT-6.2 Astra'));
+  assert.equal(text.filter((line) => line === 'GPT-6.3 Astra').length, 2);
+  assert.equal(text.includes('gpt'), false);
   assert.equal(text.includes('gpt · K0 · P0'), false);
 });
 

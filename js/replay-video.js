@@ -7,7 +7,7 @@ const HEADER = 54;
 const FOOTER = 74;
 
 export const FLAGSHIP_NAMES = {
-  gpt: 'GPT-6.2 Astra',
+  gpt: 'GPT-6.3 Astra',
   claude: 'Claude Fable 5.2',
   deepseek: 'Deepseek-v4-flash-1017',
   doubao: 'Doubao Seed 2.1 Pro',
@@ -105,6 +105,7 @@ export function createReplayRenderer(canvas, replay, details) {
     const atEnd = time >= replay.duration;
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (const tank of world.tanks) tank.name = FLAGSHIP_NAMES[tank.id] ?? tank.name;
     ctx.save();
     ctx.translate(0, HEADER);
     renderWorld(ctx, world);
