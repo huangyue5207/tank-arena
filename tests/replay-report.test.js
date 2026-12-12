@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
-import { createReplayRenderer } from '../js/replay-video.js';
+import { FLAGSHIP_NAMES, createReplayRenderer } from '../js/replay-video.js';
 
 function mockCtx() {
   const calls = [];
@@ -48,6 +49,20 @@ function replay() {
     },
   };
 }
+
+test('the replay footer uses the flagship model names from the series bar', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const seriesNames = [...html.matchAll(/class="series-name">([^<]+)/g)].map((match) => match[1]);
+  assert.deepEqual(Object.values(FLAGSHIP_NAMES), seriesNames);
+
+  const ctx = mockCtx();
+  const canvas = { getContext: () => ctx };
+  const draw = createReplayRenderer(canvas, replay(), { seriesNumber: 1, gameIndex: 2, marks: [] });
+  draw(0);
+  const text = ctx.calls.filter((call) => call[0] === 'fillText').map((call) => String(call[1]));
+  assert.ok(text.includes('GPT-6.2 Astra'));
+  assert.equal(text.includes('gpt · K0 · P0'), false);
+});
 
 test('highlight playback does not draw a caption under the arena', () => {
   const ctx = mockCtx();

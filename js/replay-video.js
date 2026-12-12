@@ -4,7 +4,15 @@ import { formatTimer } from './stats.js';
 import { replayWorld } from './replay.js';
 
 const HEADER = 54;
-const FOOTER = 60;
+const FOOTER = 74;
+
+export const FLAGSHIP_NAMES = {
+  gpt: 'GPT-6.2 Astra',
+  claude: 'Claude Fable 5.2',
+  deepseek: 'Deepseek-v4-flash-1017',
+  doubao: 'Doubao Seed 2.1 Pro',
+  gemini: 'Gemini 4 Carbon',
+};
 const FPS = 30;
 const RESULT_SECONDS = 3;
 const HIGHLIGHT_TYPES = {
@@ -109,15 +117,20 @@ export function createReplayRenderer(canvas, replay, details) {
     ctx.fillText(formatTimer(Math.min(time, replay.duration)), WORLD_WIDTH - 20, 33);
     ctx.textAlign = 'left';
     const footerY = WORLD_HEIGHT + HEADER;
-    ctx.font = 'bold 16px system-ui, sans-serif';
     const totals = atEnd ? replay.finalTotals : replay.initialTotals;
+    const column = WORLD_WIDTH / world.tanks.length;
     for (const [i, tank] of world.tanks.entries()) {
+      const x = i * column + 8;
       ctx.fillStyle = tank.color;
-      ctx.fillText(`${tank.name} · K${tank.kills} · P${totals[tank.id] ?? 0}`, 20 + i * 155, footerY + 25);
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.fillText(FLAGSHIP_NAMES[tank.id] ?? tank.name, x, footerY + 18);
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.fillText(`K${tank.kills} · P${totals[tank.id] ?? 0}`, x, footerY + 36);
     }
     ctx.fillStyle = '#555';
+    ctx.font = '12px system-ui, sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText('K 本局击杀 · P 系列积分', WORLD_WIDTH - 20, footerY + 25);
+    ctx.fillText('K 本局击杀 · P 系列积分', WORLD_WIDTH - 12, footerY + 58);
     ctx.textAlign = 'left';
     if (atEnd) drawMatchReport(ctx, replay.report ?? { title: replay.resultTitle, behaviorLine: null, killLogLines: [] });
   };
