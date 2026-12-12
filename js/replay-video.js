@@ -11,7 +11,7 @@ export const FLAGSHIP_NAMES = {
   claude: 'Claude Fable 5.2',
   deepseek: 'Deepseek-v4-flash-1017',
   doubao: 'Doubao Seed 2.1 Pro',
-  gemini: 'Gemini 4 Carbon',
+  gemini: 'Gemini 4 Neon',
 };
 const FPS = 30;
 const RESULT_SECONDS = 3;
