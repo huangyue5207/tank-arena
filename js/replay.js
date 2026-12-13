@@ -4,11 +4,7 @@ const TANK_FIELDS = 6; // x, y, hull angle, turret angle, alive, kills
 const BULLET_FIELDS = 5; // id, x, y, owner index, ricochets
 const EPS = 0.00055; // Dodge times in the behavior log are rounded to milliseconds.
 const NAMES = { gpt: 'GPT', claude: 'Claude', gemini: 'Gemini', deepseek: 'DeepSeek', doubao: '豆包' };
-const TOP = new Set(['gpt', 'claude', 'gemini']);
-const COUNTER_S = 3;
 const MIN_DODGE_BULLETS = 5;
-const MIN_KILLS = 4;
-const FALLEN_STREAK = 3;
 const PRIOR_S = 0.2;
 const PASS_TAIL_S = 0.35;
 const NEAR_EXTRA = 6;
@@ -197,18 +193,41 @@ function dodgePasses(replay, dodge, tank, deathTime) {
   return [...passes.values()];
 }
 
+function winningPlay(tank, eliminations, passes, isTight) {
+  const last = eliminations.at(-1);
+  if (!tank || last?.killerId !== tank || last.victimId === tank) return;
+  const previous = eliminations.at(-2);
+  const enteredThree = eliminations.at(-3)?.time ?? 0;
+  const end = last.time;
+  if (previous?.killerId === tank) {
+    let later;
+    for (let i = passes.length - 1; i >= 0; i -= 1) {
+      const pass = passes[i];
+      if (pass.time < enteredThree - EPS || pass.time >= previous.time - EPS) continue;
+      if (pass.owner === previous.victimId || pass.owner === last.victimId) {
+        if (later && later.owner !== pass.owner && later.time - pass.time <= 2 + EPS && end - later.time <= 8 + EPS) {
+          return { type: 'clutch', tank, start: pass.time, end,
+            reason: `${NAMES[tank]} 躲过两人夹击，接连淘汰 ${NAMES[previous.victimId]} 和 ${NAMES[last.victimId]} 获胜。` };
+        }
+        later = pass;
+      }
+    }
+  }
+  const pass = passes.findLast((p) => p.owner === last.victimId && isTight(p)
+    && p.time >= (previous?.time ?? 0) - EPS && p.time < end - EPS && end - p.time <= 2 + EPS);
+  if (pass) return { type: 'duel', tank, start: pass.time, end,
+    reason: `${NAMES[tank]} 擦身躲过 ${NAMES[last.victimId]} 的来弹，随后淘汰对手获胜。` };
+}
+
 export function analyzeReplay({ replay, behavior, events }) {
   const marks = [];
   const passesByTank = new Map();
   const deaths = new Map();
-  const shots = new Map();
-  const kills = [];
-  for (const event of events) {
-    if (event.type === 'fire') shots.set(event.bulletId, event);
-    else if (event.type === 'kill') {
-      deaths.set(event.victimId, event.time);
-      if (event.killerId !== event.victimId) kills.push(event);
-    }
+  const eliminations = [];
+  for (const event of events.filter((e) => e.type === 'kill').sort((a, b) => a.time - b.time)) {
+    if (deaths.has(event.victimId)) continue;
+    deaths.set(event.victimId, event.time);
+    eliminations.push(event);
   }
   const isTight = (pass) => pass.gapSq <= (replay.hitRadius + NEAR_EXTRA) ** 2;
   for (const dodge of behavior.dodges) {
@@ -227,57 +246,46 @@ export function analyzeReplay({ replay, behavior, events }) {
     }
   }
 
-  for (const { killerId: tank, victimId, time, bulletId } of kills) {
-    if ((tank !== 'deepseek' && tank !== 'doubao') || !TOP.has(victimId) || (deaths.get(tank) ?? Infinity) <= time) continue;
-    const shot = shots.get(bulletId);
-    const passes = passesByTank.get(tank) ?? [];
-    const pass = shot?.tankId === tank && passes
-      .filter((p) => p.owner === victimId && isTight(p) && p.time + EPS < shot.time && time - p.time <= COUNTER_S)
-      .sort((a, b) => b.time - a.time)[0];
-    if (pass) marks.push({
-      type: 'counterkill', tank, start: pass.time, end: time,
-      reason: `${NAMES[tank]} 擦身躲过 ${NAMES[victimId]} 的来弹，随后开火反杀。`,
-    });
+  const winner = behavior.winnerId;
+  if (eliminations.length === replay.tanks.length - 1 && !deaths.has(winner)) {
+    const passes = (passesByTank.get(winner) ?? []).sort((a, b) => a.time - b.time);
+    const win = winningPlay(winner, eliminations, passes, isTight);
+    if (win) marks.push(win);
   }
 
-  const killsByTank = new Map();
-  for (const kill of kills) {
-    const scored = killsByTank.get(kill.killerId) ?? [];
-    if (scored.some((item) => item.victimId === kill.victimId)) continue;
-    scored.push(kill);
-    killsByTank.set(kill.killerId, scored);
-    if (scored.length < MIN_KILLS) continue;
-    const mark = {
-      type: 'multikill', tank: kill.killerId, start: scored[0].time, end: kill.time,
-      reason: `${NAMES[kill.killerId]} 本局击杀 ${scored.length} 个目标。`,
-    };
-    const preceding = marks.findIndex((item) => item.type === 'multikill' && item.tank === kill.killerId);
-    if (preceding >= 0) marks[preceding] = mark;
-    else marks.push(mark);
-  }
-
-  let run = [];
-  for (const kill of kills) {
-    if (run.at(-1)?.killerId !== kill.killerId) run = [];
-    if (run.some((item) => item.victimId === kill.victimId)) continue;
-    run.push(kill);
-    if (run.length !== FALLEN_STREAK) continue;
-    const tank = kill.killerId;
-    if ((killsByTank.get(tank)?.length ?? 0) >= MIN_KILLS) continue;
-    const revenge = kills.find((item) => item.victimId === tank && item.time > kill.time + EPS);
-    if (!revenge) continue;
-    marks.push({
-      type: 'fallen-streak', tank, start: run[0].time, end: revenge.time,
-      reason: `${NAMES[tank]} 连续击杀 ${FALLEN_STREAK} 个目标后被${NAMES[revenge.killerId]}反杀。`,
-    });
-    run = [];
+  for (const { id: tank } of replay.tanks) {
+    const kills = eliminations.filter((e) => e.killerId === tank && e.victimId !== tank);
+    const death = eliminations.find((e) => e.victimId === tank);
+    const waves = [];
+    for (let i = 1; i < kills.length; i += 1) {
+      const end = kills[i].time;
+      const double = end - kills[i - 1].time <= 4 + EPS;
+      const triple = i >= 2 && end - kills[i - 2].time <= 8 + EPS;
+      if (!double && !triple) continue;
+      const first = i - (triple ? 2 : 1);
+      // Merge windows sharing an elimination, not merely nearby timestamps.
+      const wave = waves.at(-1);
+      if (wave && first <= wave.last) wave.last = i;
+      else waves.push({ first, last: i });
+      if (double && death && death.time > end + EPS && death.time - end <= 2 + EPS
+        && death.killerId !== tank && (deaths.get(death.killerId) ?? Infinity) > death.time) {
+        const trade = { type: 'trade', tank, start: kills[i - 1].time, end: death.time,
+          reason: `${NAMES[tank]} 双杀后被 ${NAMES[death.killerId]} 淘汰。` };
+        waves.at(-1).trade = trade;
+      }
+    }
+    for (const { first, last, trade } of waves) {
+      const start = kills[first].time;
+      const end = kills[last].time;
+      if (marks.some((m) => m.tank === tank && ['clutch', 'duel'].includes(m.type) && m.end === end)) continue;
+      marks.push(trade ?? { type: 'burst', tank, start, end,
+        reason: `${NAMES[tank]} 在 ${(end - start).toFixed(1)} 秒内击杀 ${last - first + 1} 个目标。` });
+    }
   }
 
   marks.sort((a, b) => a.start - b.start);
-  const best = marks.find((mark) => mark.type === 'counterkill')
-    ?? marks.find((mark) => mark.type === 'multikill')
-    ?? marks.find((mark) => mark.type === 'fallen-streak')
-    ?? marks[0];
+  const best = ['clutch', 'trade', 'duel', 'burst'].map((type) => marks.find((m) => m.type === type))
+    .find(Boolean) ?? marks[0];
   return { marks, reason: best?.reason ?? '', tanks: behavior.tanks };
 }
 

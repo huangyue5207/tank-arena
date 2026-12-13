@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { WALLS, mulberry32 } from '../js/map.js';
 import {
+  applyTankCommand,
+  TANK_RADIUS,
+  TICK_DT,
   BULLET_MAX_LIFE,
   BULLET_RADIUS,
   BULLET_SPEED,
@@ -98,11 +101,11 @@ test('every tank predicts ricochets about three seconds out', () => {
   assert.equal(CLAUDE.threat.maxThreats, 12);
   assert.equal(CLAUDE.threat.bounceDepth, 3);
   assert.equal(GEMINI.threat.bounceDepth, 2);
-  assert.equal(GPT.threat.bounceDepth, 1);
+  assert.equal(GPT.threat.bounceDepth, 4);
   assert.equal(DEEPSEEK.threat.bounceDepth, 1);
   assert.equal(DOUBAO.threat.bounceDepth, undefined);
   assert.equal(GEMINI.threat.maxThreats, 11);
-  assert.equal(GPT.threat.maxThreats, 11);
+  assert.equal(GPT.threat.maxThreats, 14);
   assert.equal(DEEPSEEK.threat.maxThreats, 10);
   assert.equal(DOUBAO.threat.maxThreats, 8);
   assert.equal(DOUBAO.threat.width, 46);
@@ -137,7 +140,7 @@ test('bounce look-ahead follows the depth ladder', () => {
   ];
   const self = { id: 'claude', x: 220, y: 220 };
   const bullet = { id: 9, x: 428, y: 28, vx: 180, vy: 180, ownerId: 'gpt', bounces: 0 };
-  for (const [id, skill] of [['claude', CLAUDE], ['gemini', GEMINI]]) {
+  for (const [id, skill] of [['gpt', GPT], ['claude', CLAUDE], ['gemini', GEMINI]]) {
     const threats = collectThreats(self, [bullet], walls, skill.threat, 'gpt');
     const later = threats.find((shot) => shot.start > 1);
     assert.ok(later, `${id} missed the second bounce`);
@@ -145,7 +148,7 @@ test('bounce look-ahead follows the depth ladder', () => {
     assert.ok(later.time < skill.threat.bounceHorizon);
     assert.ok(Math.hypot(later.x - 300, later.y - 300) < 2);
   }
-  for (const [id, skill] of [['gpt', GPT], ['deepseek', DEEPSEEK], ['doubao', DOUBAO]]) {
+  for (const [id, skill] of [['deepseek', DEEPSEEK], ['doubao', DOUBAO]]) {
     const threats = collectThreats(self, [bullet], walls, skill.threat, 'gpt');
     assert.ok(threats.every((shot) => shot.start < 0.5), `${id} followed a later ricochet`);
   }
@@ -300,9 +303,19 @@ test('doubao patrol is interrupted by an incoming shot along with gpt', () => {
   });
   const gpt = createGpt({ id: 'gpt', name: 'gpt' });
   const doubao = createDoubao({ id: 'doubao', name: 'doubao' });
-  const gptFirst = clampCommand(gpt.update(scene('gpt', 2)));
+  const gptFirst = gpt.update(scene('gpt', 2));
   const doubaoFirst = clampCommand(doubao.update(scene('doubao', 2)));
-  assert.ok(Math.abs(gptFirst.throttle) > 0.8 && Math.abs(gptFirst.turn) < 0.05, 'gpt steps off the line at once');
+  assert.equal(gptFirst.mode, 'dodge');
+  // A two-stage dodge may pivot first. Check actual clearance throughout the pass.
+  const moving = scene('gpt', 2).self;
+  applyTankCommand(moving, gptFirst, TICK_DT);
+  for (let tick = 1; tick <= 60; tick++) {
+    const frame = scene('gpt', 2 + tick * TICK_DT);
+    frame.self = frame.tanks[0] = { ...moving };
+    const shot = frame.bullets[0];
+    assert.ok(Math.hypot(moving.x - shot.x, moving.y - shot.y) > TANK_RADIUS + BULLET_RADIUS);
+    applyTankCommand(moving, gpt.update(frame), TICK_DT);
+  }
   const patrolTurn = doubaoFirst.turn;
   let reacted = null;
   for (let tick = 1; tick <= 20; tick += 1) {
@@ -376,7 +389,7 @@ test('deepseek switches off a walled-off locked target when another enemy is in 
 });
 
 test('evade micro-maneuver capability follows the model ladder', () => {
-  const ordered = [CLAUDE, GEMINI, GPT, DEEPSEEK, DOUBAO];
+  const ordered = [GPT, CLAUDE, GEMINI, DEEPSEEK, DOUBAO];
   for (let i = 0; i < ordered.length - 1; i += 1) {
     assert.ok(ordered[i].evade.horizon > ordered[i + 1].evade.horizon);
     assert.ok(ordered[i].evade.tightMargin < ordered[i + 1].evade.tightMargin);
@@ -384,7 +397,7 @@ test('evade micro-maneuver capability follows the model ladder', () => {
   }
   assert.equal(CLAUDE.evade.twoStage, true);
   assert.equal(GEMINI.evade.twoStage, true);
-  assert.equal(GPT.evade.twoStage, false);
+  assert.equal(GPT.evade.twoStage, true);
   assert.equal(GPT.evade.fullArcs, true);
   assert.equal(DEEPSEEK.evade.fullArcs, false);
   assert.equal(DOUBAO.evade.fullArcs, false);

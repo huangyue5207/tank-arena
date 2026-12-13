@@ -15,12 +15,12 @@ import {
 } from '../tactics.js';
 
 export const SKILL = Object.freeze({
-  cruise: 1,
+  cruise: 0.92,
   turnScale: 0.42,
   threat: Object.freeze({ horizon: 3.2, width: 58, graze: 24, bounce: true, bounceHorizon: 3.2, bounceDepth: 3, maxThreats: 12, react: 0 }),
   bank: Object.freeze({ minQuality: 0.72, minIncidence: 0.5, maxLength: 900 }),
   caution: true,
-  fire: Object.freeze({ settle: 0.05, limit: 0.38, noise: 0, lead: 0.82, pocket: 6 }),
+  fire: Object.freeze({ settle: 0.09, limit: 0.38, noise: 0.012, lead: 0.62, pocket: 5 }),
   evade: Object.freeze({ horizon: 0.72, tail: 0.32, tightMargin: 2.2, fullArcs: true, pivotDash: true, twoStage: true, splits: Object.freeze([0.16, 0.26]), commit: 0.1 }),
   steps: Object.freeze([8, 12, 20, 28, 36, 44]),
 });

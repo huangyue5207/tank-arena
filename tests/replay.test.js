@@ -79,8 +79,8 @@ test('own bullets and obstructed trajectories do not count toward five dodges', 
   assert.deepEqual(types(fixture({ ...five, segment: 'interrupted' })), []);
 });
 
-test('underdog counterkill requires a close pass from that opponent and a newly fired shot', () => {
-  assert.deepEqual(types(fixture({ second: null, kills: [kill('claude', 2)] })), ['counterkill']);
+test('a model-specific counterkill alone no longer qualifies', () => {
+  assert.deepEqual(types(fixture({ second: null, kills: [kill('claude', 2)] })), []);
   assert.deepEqual(types(fixture({ second: null, shot: 0.8, kills: [kill('claude', 2)] })), []);
   assert.deepEqual(types(fixture({ second: null, kills: [kill('gpt', 2)] })), []);
   assert.deepEqual(types(fixture({ second: null, kills: [kill('claude', 2, 12)] })), []);
@@ -92,70 +92,67 @@ test('a dodge can finish just before the existing bullets pass, but cannot take 
   const mark = analyzeReplay(fixture(short)).marks[0];
   assert.ok(mark.end > short.dodgeEnd);
   assert.deepEqual(types(fixture({ ...short, secondStarts: 1.12 })), []);
-  assert.deepEqual(types(fixture({ dodgeEnd: 1.1, second: null, kills: [kill('claude', 2)] })), ['counterkill']);
+  assert.deepEqual(types(fixture({ dodgeEnd: 1.1, second: null, kills: [kill('claude', 2)] })), []);
 });
 
-test('kill streaks do not qualify, even under pressure from multiple opponents', () => {
-  const kills = [kill('claude', 2, 12), kill('gemini', 3, 13)];
-  assert.deepEqual(types(fixture({ second: null, kills })), []);
-  assert.deepEqual(types(fixture({ kills })), []);
+const match = (events, options) => ({ ...fixture(options), events: structuredClone(events) });
+const threeLeft = [kill('gpt', 0.3, 1, 'claude'), kill('deepseek', 0.6, 2, 'gemini')];
+
+test('burst merges overlapping windows but preserves separate doubles', () => {
+  const run = (...times) => match(times.map((time, i) => kill(tanks[i + 1].id, time)));
+  assert.deepEqual(types(run(1, 5)), ['burst']);
+  assert.deepEqual(types(run(1, 5.001)), []);
+  const [mark] = analyzeReplay(run(1, 4, 9)).marks;
+  assert.equal(mark.end, 9);
+  assert.equal(analyzeReplay(run(1, 4, 9.001)).marks[0].end, 4);
+  assert.deepEqual(types(run(1, 2, 3, 4)), ['burst']);
+  assert.deepEqual(types(run(1, 2, 14, 15)), ['burst', 'burst']);
+  assert.deepEqual(types(run(1, 9, 17, 25)), []);
+  assert.deepEqual(types(match([kill('claude', 1), kill('claude', 2), kill('doubao', 3)])), []);
 });
 
-test('four eliminations qualify, while three alone do not', () => {
-  const three = [
-    kill('claude', 1.5, 21, 'gpt'),
-    kill('gemini', 2.5, 22, 'gpt'),
-    kill('deepseek', 3.5, 23, 'gpt'),
-  ];
-  assert.deepEqual(types(fixture({ second: null, kills: three })), []);
-  assert.deepEqual(types(fixture({
-    second: null,
-    kills: [...three.slice(0, 2), kill('gemini', 3.2, 24, 'gpt'), kill('doubao', 3.8, 25, 'gpt')],
-  })), []);
-
-  const analyzed = analyzeReplay(fixture({ second: null, kills: [...three, kill('doubao', 3.8, 25, 'gpt')] }));
-  assert.deepEqual(analyzed.marks.map((mark) => mark.type), ['multikill']);
-  assert.equal(analyzed.marks[0].start, 1.5);
-  assert.equal(analyzed.marks[0].end, 3.8);
-  assert.match(analyzed.reason, /GPT 本局击杀 4 个目标/);
+test('clutch needs two distinct threats during final three and a winning finish within eight seconds', () => {
+  const game = (end, options) => match([...threeLeft, kill('claude', 2), kill('gemini', end)], options);
+  const [mark] = analyzeReplay(game(3)).marks;
+  assert.equal(mark.type, 'clutch');
+  assert.ok(mark.start > 1 && mark.start < 1.5);
+  assert.deepEqual(types(game(9.2)), ['clutch']);
+  assert.deepEqual(types(game(9.201)), []);
+  assert.deepEqual(types(game(3, { second: 'claude' })), ['burst']);
+  assert.deepEqual(types(game(3, { bounce: true })), ['burst']);
+  const late = game(3);
+  late.events[1].time = 1.5;
+  assert.deepEqual(types(late), ['burst']);
+  const draw = game(3);
+  draw.behavior.winnerId = null;
+  assert.deepEqual(types(draw), ['burst']);
 });
 
-test('three consecutive kills qualify only when an opponent then kills that tank', () => {
-  const streak = [
-    kill('claude', 1.2, 21, 'gpt'),
-    kill('gemini', 2, 22, 'gpt'),
-    kill('deepseek', 2.8, 23, 'gpt'),
-  ];
-  const fallen = analyzeReplay(fixture({
-    second: null,
-    kills: [...streak, kill('gpt', 3.6, 25, 'doubao')],
-  }));
-  assert.deepEqual(fallen.marks.map((mark) => mark.type), ['fallen-streak']);
-  assert.equal(fallen.marks[0].start, 1.2);
-  assert.equal(fallen.marks[0].end, 3.6);
-  assert.match(fallen.reason, /GPT 连续击杀 3 个目标后被豆包反杀/);
-  assert.deepEqual(types(fixture({ second: null, kills: streak })), []);
-  assert.deepEqual(types(fixture({
-    second: null,
-    kills: [...streak, kill('gpt', 3.6, 25, 'gpt')],
-  })), []);
-  assert.deepEqual(types(fixture({
-    second: null,
-    kills: [
-      kill('claude', 1.2, 21, 'gpt'),
-      kill('deepseek', 1.8, 22, 'doubao'),
-      kill('gemini', 2.4, 23, 'gpt'),
-      kill('doubao', 3, 24, 'gpt'),
-      kill('gpt', 3.6, 25, 'claude'),
-    ],
-  })), []);
+test('duel requires a tight pass from the last opponent before the winning kill', () => {
+  const game = (end, entry = 0.9) => match([...threeLeft, kill('claude', entry, 3, 'claude'), kill('gemini', end)]);
+  assert.deepEqual(types(game(3.2)), ['duel']);
+  assert.deepEqual(types(game(3.201)), []);
+  assert.deepEqual(types(game(2, 1.5)), []);
+  const other = game(2);
+  other.replay = fixture({ second: 'gpt' }).replay;
+  assert.deepEqual(types(other), []);
+  const burst = game(2);
+  burst.events[2].killerId = 'doubao';
+  assert.deepEqual(types(burst), ['duel']);
 });
 
-test('only the qualifying counterkill and dodge are marked in a match that also has a kill streak', () => {
-  const kills = [kill('claude', 2), kill('gemini', 3, 12)];
-  const analyzed = analyzeReplay(fixture({ extraBullets: 3, kills }));
-  assert.deepEqual(analyzed.marks.map((mark) => mark.type).sort(), ['counterkill', 'multi-dodge']);
-  assert.match(analyzed.reason, /反杀/);
+test('trade replaces burst only for a live opponent within two seconds', () => {
+  const game = (by, time = 7) => match([kill('claude', 1), kill('gemini', 5), kill('doubao', time, 3, by)]);
+  assert.deepEqual(types(game('gpt')), ['trade']);
+  assert.match(analyzeReplay(game('gpt')).reason, /豆包.*GPT/);
+  assert.deepEqual(types(game('gpt', 7.001)), ['burst']);
+  assert.deepEqual(types(game('claude')), ['burst']);
+  assert.deepEqual(types(game('doubao')), ['burst']);
+});
+
+test('independent dodge survives burst deduplication', () => {
+  const packet = match([kill('claude', 10), kill('gemini', 11)], { extraBullets: 3 });
+  assert.deepEqual(types(packet), ['burst', 'multi-dodge']);
 });
 
 test('live game submits one intact replay on results, discarding the skipped in-progress match', (t) => {

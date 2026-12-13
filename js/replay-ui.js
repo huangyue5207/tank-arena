@@ -106,10 +106,12 @@ export function mountReplayLibrary(root) {
     animation = requestAnimationFrame(tick);
   }
 
-  async function showPreview(details, start = 0) {
+  async function showPreview(details, eventTime) {
+    const start = Math.max(0, (eventTime ?? 0) - 2);
     if (preview?.id === details.id) {
       stopPreview();
       showTime(start);
+      if (eventTime != null) startPreview();
       return;
     }
     stopPreview();
@@ -124,8 +126,7 @@ export function mountReplayLibrary(root) {
       seek.max = String(preview.duration);
       markers.replaceChildren(...details.marks.map((mark) => {
         const marker = button(`${formatTimer(mark.start)} · ${highlightLabel(mark.type)}`, () => {
-          stopPreview();
-          showTime(mark.start);
+          showPreview(details, mark.start);
         });
         const item = node('li');
         item.append(marker, node('span', ` ${mark.reason}`));
@@ -133,6 +134,7 @@ export function mountReplayLibrary(root) {
       }));
       showTime(start);
       viewer.hidden = false;
+      if (eventTime != null) startPreview();
       viewer.scrollIntoView({ block: 'nearest' });
     } catch (error) {
       if (token === previewRequest) report(error.message || '无法打开这局回放。');

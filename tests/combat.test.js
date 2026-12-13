@@ -103,7 +103,9 @@ test('a distant head-on bullet is a small weave, not a speed burst', () => {
   });
   const runtime = createRuntime({ claude: createClaude });
   let peak = 0;
-  for (let step = 0; step < 50; step += 1) {
+  // Measure at the projected crossing, including the pivot phase of a two-stage weave.
+  const crossing = (world.tanks[0].x - world.bullets[0].x) / BULLET_SPEED;
+  for (let step = 0; step < Math.ceil(crossing / TICK_DT); step += 1) {
     stepWorld(world, stepScripts(runtime, world), TICK_DT);
     peak = Math.max(peak, world.tanks[0].speed);
   }
@@ -128,7 +130,8 @@ test('a long corridor dodge stays at cruise speed', () => {
   const runtime = createRuntime({ claude: createClaude });
   let peak = 0;
   let fastTicks = 0;
-  for (let step = 0; step < 70; step += 1) {
+  const crossing = (world.bullets[0].y - world.tanks[0].y) / BULLET_SPEED;
+  for (let step = 0; step < Math.ceil(crossing / TICK_DT); step += 1) {
     stepWorld(world, stepScripts(runtime, world), TICK_DT);
     const speed = world.tanks[0].speed;
     peak = Math.max(peak, speed);
@@ -157,7 +160,8 @@ test('several incoming bullets are cleared by one small cruise-speed weave', () 
   );
   const runtime = createRuntime({ claude: createClaude });
   let peak = 0;
-  for (let step = 0; step < 50; step += 1) {
+  const crossing = (world.tanks[0].y - world.bullets[0].y) / BULLET_SPEED;
+  for (let step = 0; step < Math.ceil(crossing / TICK_DT); step += 1) {
     stepWorld(world, stepScripts(runtime, world), TICK_DT);
     peak = Math.max(peak, world.tanks[0].speed);
   }

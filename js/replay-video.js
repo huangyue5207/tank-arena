@@ -16,6 +16,10 @@ export const FLAGSHIP_NAMES = {
 const FPS = 30;
 const RESULT_SECONDS = 3;
 const HIGHLIGHT_TYPES = {
+  burst: '连续爆发',
+  clutch: '绝境翻盘',
+  duel: '极限决胜',
+  trade: '意外反转',
   'multi-dodge': '精彩走位',
   counterkill: '极限反杀',
   multikill: '多目标击杀',
