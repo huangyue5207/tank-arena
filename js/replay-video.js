@@ -9,22 +9,25 @@ const FOOTER = 74;
 export const FLAGSHIP_NAMES = {
   gpt: 'GPT-6.3 Astra',
   claude: 'Claude Fable 5.2',
-  deepseek: 'Deepseek-v4-flash-1017',
+  deepseek: 'Deepseek-v4-flash-1214',
   doubao: 'Doubao Seed 2.1 Pro',
   gemini: 'Gemini 4 Neon',
 };
 const FPS = 30;
 const RESULT_SECONDS = 3;
 const HIGHLIGHT_TYPES = {
-  burst: '连续爆发',
+  'multi-dodge': '精彩走位',
   clutch: '绝境翻盘',
+  needle: '穿针引线',
+  'bank-shot': '隔墙神球',
+  'dead-end': '死角逃生',
+  // Keep the labels for replays already saved under the old rules.
+  burst: '连续爆发',
   duel: '极限决胜',
   trade: '意外反转',
-  'multi-dodge': '精彩走位',
   counterkill: '极限反杀',
   multikill: '多目标击杀',
   'fallen-streak': '连杀被反杀',
-  // Keep the labels for replays already saved under the old rules.
   streak: '连续击杀',
   outnumbered: '一打多',
 };

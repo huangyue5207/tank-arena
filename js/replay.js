@@ -8,6 +8,25 @@ const MIN_DODGE_BULLETS = 5;
 const PRIOR_S = 0.2;
 const PASS_TAIL_S = 0.35;
 const NEAR_EXTRA = 6;
+const PASS_SCAN_EXTRA = 22;
+const NEEDLE_EXTRA = 6;
+const DEAD_END_EXTRA = 6;
+const PASS_MERGE_S = 0.08;
+const NEEDLE_WINDOW_S = 0.35;
+const NEEDLE_SURVIVE_S = 1;
+const NEEDLE_PAD_S = 0.12;
+const NEEDLE_MOVE = 8;
+const NEEDLE_MIN_SIDE = 2;
+const CLUTCH_PINCER_S = 3;
+const CLUTCH_FINISH_S = 10;
+const DEAD_END_EXIT_S = 4;
+const DEAD_END_SURVIVE_S = 1;
+const DEAD_END_DIRECTION = Math.PI / 4;
+const BANK_MIN_BOUNCES = 2;
+const CELL_SIZE = 120;
+const MARK_PRIORITY = { clutch: 4, 'dead-end': 3, 'bank-shot': 2, needle: 1, 'multi-dodge': 0 };
+const DODGE_MARKS = new Set(['multi-dodge', 'needle', 'dead-end']);
+const KILL_MARKS = new Set(['clutch', 'bank-shot']);
 
 function grow(array, size) {
   if (size <= array.length) return array;
@@ -133,6 +152,228 @@ function segmentGapSq(ax, ay, bx, by) {
   return (ax + dx * t) ** 2 + (ay + dy * t) ** 2;
 }
 
+function orientation(ax, ay, bx, by, cx, cy) {
+  const value = (by - ay) * (cx - bx) - (bx - ax) * (cy - by);
+  if (Math.abs(value) <= 1e-8) return 0;
+  return value > 0 ? 1 : 2;
+}
+
+function onSegment(ax, ay, bx, by, cx, cy) {
+  return bx <= Math.max(ax, cx) + 1e-8
+    && bx + 1e-8 >= Math.min(ax, cx)
+    && by <= Math.max(ay, cy) + 1e-8
+    && by + 1e-8 >= Math.min(ay, cy);
+}
+
+function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+  const first = orientation(ax, ay, bx, by, cx, cy);
+  const second = orientation(ax, ay, bx, by, dx, dy);
+  const third = orientation(cx, cy, dx, dy, ax, ay);
+  const fourth = orientation(cx, cy, dx, dy, bx, by);
+  if (first !== second && third !== fourth) return true;
+  if (first === 0 && onSegment(ax, ay, cx, cy, bx, by)) return true;
+  if (second === 0 && onSegment(ax, ay, dx, dy, bx, by)) return true;
+  if (third === 0 && onSegment(cx, cy, ax, ay, dx, dy)) return true;
+  if (fourth === 0 && onSegment(cx, cy, bx, by, dx, dy)) return true;
+  return false;
+}
+
+function segmentBlocked(ax, ay, bx, by, walls) {
+  for (const wall of walls ?? []) {
+    if (segmentsIntersect(ax, ay, bx, by, wall.x1, wall.y1, wall.x2, wall.y2)) return true;
+  }
+  return false;
+}
+
+function tankPoseAt(replay, tank, time) {
+  const duration = replay.duration ?? timeAt(replay, replay.offsets.length - 1);
+  const clamped = Math.max(0, Math.min(duration, time));
+  const index = frameAt(replay, clamped);
+  const data = replay.frames;
+  const p = tankAt(replay, index, tank);
+  const x0 = data[p];
+  const y0 = data[p + 1];
+  const alive = Boolean(data[p + 4]);
+  if (index + 1 >= replay.offsets.length) return { x: x0, y: y0, alive };
+  const t0 = timeAt(replay, index);
+  const t1 = timeAt(replay, index + 1);
+  if (t1 <= t0) return { x: x0, y: y0, alive };
+  const ratio = Math.max(0, Math.min(1, (clamped - t0) / (t1 - t0)));
+  const q = tankAt(replay, index + 1, tank);
+  return {
+    x: x0 + (data[q] - x0) * ratio,
+    y: y0 + (data[q + 1] - y0) * ratio,
+    alive,
+  };
+}
+
+function frameBullets(replay, index) {
+  const data = replay.frames;
+  const bullets = new Map();
+  for (let p = bulletsAt(replay, index); p < frameEnd(replay, index); p += BULLET_FIELDS) {
+    bullets.set(data[p], [data[p + 1], data[p + 2], data[p + 3], data[p + 4]]);
+  }
+  return bullets;
+}
+
+// Trace every live tank against every enemy bullet segment inside a frame.
+// Encounter times are interpolated, wall-blocked close approaches are dropped,
+// and multi-frame touches of one bullet collapse into a single encounter.
+export function collectNearPasses(replay) {
+  const count = replay.offsets.length;
+  const tankCount = replay.tanks.length;
+  const radius = replay.hitRadius;
+  const limit = radius + PASS_SCAN_EXTRA;
+  const limitSq = limit * limit;
+  const radiusSq = radius * radius;
+  const walls = replay.walls ?? [];
+  const data = replay.frames;
+  const raw = Array.from({ length: tankCount }, () => []);
+  if (count < 2) return raw.map(() => []);
+  let previousBullets = frameBullets(replay, 0);
+  let previousTanks = Array.from({ length: tankCount }, (_, tank) => {
+    const p = tankAt(replay, 0, tank);
+    return { x: data[p], y: data[p + 1], alive: Boolean(data[p + 4]) };
+  });
+  for (let i = 1; i < count; i += 1) {
+    const startTime = timeAt(replay, i - 1);
+    const endTime = timeAt(replay, i);
+    const dt = endTime - startTime;
+    const currentBullets = frameBullets(replay, i);
+    const currentTanks = Array.from({ length: tankCount }, (_, tank) => {
+      const p = tankAt(replay, i, tank);
+      return { x: data[p], y: data[p + 1], alive: Boolean(data[p + 4]) };
+    });
+    if (dt > 0) {
+      for (let tank = 0; tank < tankCount; tank += 1) {
+        const a = previousTanks[tank];
+        const b = currentTanks[tank];
+        if (!a.alive || !b.alive) continue;
+        const tankDx = b.x - a.x;
+        const tankDy = b.y - a.y;
+        for (const [id, bullet] of currentBullets) {
+          const prior = previousBullets.get(id);
+          if (!prior || prior[3] !== bullet[3]) continue;
+          const owner = bullet[2];
+          if (owner < 0 || owner === tank) continue;
+          const r0x = prior[0] - a.x;
+          const r0y = prior[1] - a.y;
+          const r1x = bullet[0] - b.x;
+          const r1y = bullet[1] - b.y;
+          const dx = r1x - r0x;
+          const dy = r1y - r0y;
+          const lengthSq = dx * dx + dy * dy;
+          const t = lengthSq > 0 ? Math.min(1, Math.max(0, -(r0x * dx + r0y * dy) / lengthSq)) : 0;
+          const gx = r0x + dx * t;
+          const gy = r0y + dy * t;
+          const gapSq = gx * gx + gy * gy;
+          if (gapSq > limitSq || gapSq < radiusSq) continue;
+          const bx = prior[0] + (bullet[0] - prior[0]) * t;
+          const by = prior[1] + (bullet[1] - prior[1]) * t;
+          const tx = a.x + tankDx * t;
+          const ty = a.y + tankDy * t;
+          if (segmentBlocked(tx, ty, bx, by, walls)) continue;
+          raw[tank].push({
+            tank, bulletId: id, owner, bounce: bullet[3],
+            time: startTime + dt * t, gap: Math.sqrt(gapSq),
+            bx, by, tx, ty,
+            bulletVx: (bullet[0] - prior[0]) / dt,
+            bulletVy: (bullet[1] - prior[1]) / dt,
+            tankSpeed: Math.hypot(tankDx, tankDy) / dt,
+          });
+        }
+      }
+    }
+    previousBullets = currentBullets;
+    previousTanks = currentTanks;
+  }
+  return raw.map((list) => {
+    list.sort((a, b) => a.time - b.time || a.bulletId - b.bulletId);
+    const grouped = [];
+    const latest = new Map();
+    for (const event of list) {
+      const key = `${event.bulletId}:${event.bounce}`;
+      const current = latest.get(key);
+      if (current && event.time - current.end <= PASS_MERGE_S + EPS) {
+        current.end = event.time;
+        if (event.gap < current.gap) {
+          current.gap = event.gap;
+          current.time = event.time;
+          current.bx = event.bx;
+          current.by = event.by;
+          current.tx = event.tx;
+          current.ty = event.ty;
+          current.bulletVx = event.bulletVx;
+          current.bulletVy = event.bulletVy;
+          current.tankSpeed = event.tankSpeed;
+        }
+      } else {
+        const encounter = { ...event, start: event.time, end: event.time };
+        latest.set(key, encounter);
+        grouped.push(encounter);
+      }
+    }
+    return grouped;
+  });
+}
+
+function deadEndGrid(replay) {
+  const walls = replay.walls ?? [];
+  if (!walls.length) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const wall of walls) {
+    minX = Math.min(minX, wall.x1, wall.x2);
+    maxX = Math.max(maxX, wall.x1, wall.x2);
+    minY = Math.min(minY, wall.y1, wall.y2);
+    maxY = Math.max(maxY, wall.y1, wall.y2);
+  }
+  const cols = Math.round((maxX - minX) / CELL_SIZE);
+  const rows = Math.round((maxY - minY) / CELL_SIZE);
+  if (cols < 1 || rows < 1) return null;
+  const center = (col, row) => ({
+    x: minX + (col + 0.5) * CELL_SIZE,
+    y: minY + (row + 0.5) * CELL_SIZE,
+  });
+  const deadEnds = new Map();
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const from = center(col, row);
+      const open = [];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nextCol = col + dx;
+        const nextRow = row + dy;
+        if (nextCol < 0 || nextCol >= cols || nextRow < 0 || nextRow >= rows) continue;
+        const to = center(nextCol, nextRow);
+        if (!segmentBlocked(from.x, from.y, to.x, to.y, walls)) open.push({ col: nextCol, row: nextRow });
+      }
+      if (open.length === 1) {
+        deadEnds.set(`${col},${row}`, { col, row, exit: open[0] });
+      }
+    }
+  }
+  return { minX, minY, cols, rows, deadEnds };
+}
+
+function cellAt(grid, x, y) {
+  if (!grid) return null;
+  const col = Math.floor((x - grid.minX) / CELL_SIZE);
+  const row = Math.floor((y - grid.minY) / CELL_SIZE);
+  if (col < 0 || col >= grid.cols || row < 0 || row >= grid.rows) return null;
+  return { col, row };
+}
+
+function cellKey(cell) {
+  return cell ? `${cell.col},${cell.row}` : null;
+}
+
+function angleGap(a, b) {
+  const delta = Math.abs(a - b) % (Math.PI * 2);
+  return delta > Math.PI ? Math.PI * 2 - delta : delta;
+}
+
 // Require a real flight segment to cross the tank's recent position, while
 // missing its moving hull. Never join positions across a ricochet.
 function dodgePasses(replay, dodge, tank, deathTime) {
@@ -193,35 +434,241 @@ function dodgePasses(replay, dodge, tank, deathTime) {
   return [...passes.values()];
 }
 
-function winningPlay(tank, eliminations, passes, isTight) {
+function survivesAfter(deaths, tankId, time, seconds) {
+  const death = deaths.get(tankId);
+  return death === undefined || death >= time + seconds - EPS;
+}
+
+function clutchMark(replay, winnerIndex, eliminations, passes, deaths, pincerS, finishS) {
+  const winner = replay.tanks[winnerIndex]?.id;
   const last = eliminations.at(-1);
-  if (!tank || last?.killerId !== tank || last.victimId === tank) return;
   const previous = eliminations.at(-2);
+  if (!winner || !last || !previous) return null;
+  if (eliminations.length !== replay.tanks.length - 1 || deaths.has(winner)) return null;
+  if (last.killerId !== winner || previous.killerId !== winner) return null;
+  if (last.victimId === winner || previous.victimId === winner) return null;
   const enteredThree = eliminations.at(-3)?.time ?? 0;
   const end = last.time;
-  if (previous?.killerId === tank) {
-    let later;
-    for (let i = passes.length - 1; i >= 0; i -= 1) {
-      const pass = passes[i];
-      if (pass.time < enteredThree - EPS || pass.time >= previous.time - EPS) continue;
-      if (pass.owner === previous.victimId || pass.owner === last.victimId) {
-        if (later && later.owner !== pass.owner && later.time - pass.time <= 2 + EPS && end - later.time <= 8 + EPS) {
-          return { type: 'clutch', tank, start: pass.time, end,
-            reason: `${NAMES[tank]} 躲过两人夹击，接连淘汰 ${NAMES[previous.victimId]} 和 ${NAMES[last.victimId]} 获胜。` };
-        }
-        later = pass;
+  const opponents = new Set([previous.victimId, last.victimId]);
+  const threats = passes
+    .filter((pass) => pass.time >= enteredThree - EPS
+      && pass.time < previous.time - EPS
+      && pass.owner >= 0
+      && opponents.has(replay.tanks[pass.owner].id))
+    .sort((a, b) => a.time - b.time);
+  let chosen = null;
+  for (let i = 0; i < threats.length; i += 1) {
+    for (let j = i + 1; j < threats.length; j += 1) {
+      const first = threats[i];
+      const second = threats[j];
+      if (second.owner === first.owner) continue;
+      if (second.time - first.time > pincerS + EPS) continue;
+      if (end - second.time > finishS + EPS) continue;
+      // Prefer the pincer closest to the winning double kill.
+      if (!chosen || second.time > chosen.second.time
+        || (Math.abs(second.time - chosen.second.time) <= EPS
+          && second.time - first.time < chosen.second.time - chosen.first.time)) {
+        chosen = { first, second };
       }
     }
   }
-  const pass = passes.findLast((p) => p.owner === last.victimId && isTight(p)
-    && p.time >= (previous?.time ?? 0) - EPS && p.time < end - EPS && end - p.time <= 2 + EPS);
-  if (pass) return { type: 'duel', tank, start: pass.time, end,
-    reason: `${NAMES[tank]} 擦身躲过 ${NAMES[last.victimId]} 的来弹，随后淘汰对手获胜。` };
+  if (!chosen) return null;
+  return {
+    type: 'clutch', tank: winner, start: chosen.first.time, end,
+    action: `kill:${winner}:${last.victimId}:${last.time.toFixed(3)}`,
+    reason: `${NAMES[winner]} 在最后三辆时躲过 ${NAMES[previous.victimId]} 和 ${NAMES[last.victimId]} 的夹击，接连淘汰两人获胜。`,
+  };
 }
 
-export function analyzeReplay({ replay, behavior, events }) {
+function needleMarks(replay, tankIndex, passes, deaths, extra = NEEDLE_EXTRA) {
+  const tank = replay.tanks[tankIndex];
+  if (!tank) return [];
   const marks = [];
-  const passesByTank = new Map();
+  const limit = replay.hitRadius + extra;
+  const candidates = passes
+    .filter((pass) => pass.owner >= 0 && pass.owner !== tankIndex && pass.gap <= limit)
+    .sort((a, b) => a.time - b.time);
+  for (let i = 0; i < candidates.length; i += 1) {
+    const first = candidates[i];
+    for (let j = i + 1; j < candidates.length; j += 1) {
+      const second = candidates[j];
+      if (second.time - first.time > NEEDLE_WINDOW_S + EPS) break;
+      if (second.bulletId === first.bulletId) continue;
+      if (first.tankSpeed < 8 || second.tankSpeed < 8) continue;
+      if (!survivesAfter(deaths, tank.id, second.time, NEEDLE_SURVIVE_S)) continue;
+      const fromTime = Math.max(0, first.time - NEEDLE_PAD_S);
+      const toTime = Math.min(replay.duration, second.time + NEEDLE_PAD_S);
+      const from = tankPoseAt(replay, tankIndex, fromTime);
+      const to = tankPoseAt(replay, tankIndex, toTime);
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const length = Math.hypot(dx, dy);
+      if (length < NEEDLE_MOVE) continue;
+      const side1 = dx * (first.by - from.y) - dy * (first.bx - from.x);
+      const side2 = dx * (second.by - from.y) - dy * (second.bx - from.x);
+      if (side1 * side2 >= 0) continue;
+      if (Math.abs(side1) / length < NEEDLE_MIN_SIDE || Math.abs(side2) / length < NEEDLE_MIN_SIDE) continue;
+      marks.push({
+        type: 'needle', tank: tank.id, start: first.time, end: second.time,
+        reason: `${NAMES[tank.id]} 在 ${NEEDLE_WINDOW_S} 秒内从两发敌弹之间穿过，随后继续存活。`,
+      });
+    }
+  }
+  return marks;
+}
+
+function deadEndMarks(replay, tankIndex, passes, deaths, grid, extra = DEAD_END_EXTRA) {
+  if (!grid?.deadEnds.size) return [];
+  const tank = replay.tanks[tankIndex];
+  if (!tank) return [];
+  const data = replay.frames;
+  const stays = [];
+  let stay = null;
+  for (let i = 0; i < replay.offsets.length; i += 1) {
+    const p = tankAt(replay, i, tankIndex);
+    if (!data[p + 4]) {
+      stay = null;
+      continue;
+    }
+    const cell = cellAt(grid, data[p], data[p + 1]);
+    const dead = grid.deadEnds.get(cellKey(cell)) ?? null;
+    if (stay && (!dead || stay.key !== cellKey(cell))) {
+      if (cell && cell.col === stay.exit.col && cell.row === stay.exit.row) {
+        stays.push({ ...stay, exitTime: timeAt(replay, i) });
+      }
+      stay = null;
+    }
+    if (dead && !stay) {
+      stay = { key: cellKey(cell), exit: dead.exit, enterTime: timeAt(replay, i) };
+    }
+  }
+  const marks = [];
+  const limit = replay.hitRadius + extra;
+  for (const item of stays) {
+    const inside = passes.filter((pass) => pass.time >= item.enterTime - EPS
+      && pass.time <= item.exitTime + EPS
+      && pass.owner >= 0 && pass.owner !== tankIndex
+      && pass.gap <= limit
+      && cellKey(cellAt(grid, pass.tx, pass.ty)) === item.key);
+    if (inside.length < 2) continue;
+    let start = null;
+    for (let i = 0; i < inside.length; i += 1) {
+      for (let j = i + 1; j < inside.length; j += 1) {
+        const a = inside[i];
+        const b = inside[j];
+        if (a.bulletId === b.bulletId) continue;
+        const directionA = Math.atan2(a.bulletVy, a.bulletVx);
+        const directionB = Math.atan2(b.bulletVy, b.bulletVx);
+        if (angleGap(directionA, directionB) < DEAD_END_DIRECTION) continue;
+        const pairStart = Math.min(a.time, b.time);
+        if (item.exitTime - pairStart > DEAD_END_EXIT_S + EPS) continue;
+        if (start === null || pairStart < start) start = pairStart;
+      }
+    }
+    if (start === null) continue;
+    if (!survivesAfter(deaths, tank.id, item.exitTime, DEAD_END_SURVIVE_S)) continue;
+    marks.push({
+      type: 'dead-end', tank: tank.id, start, end: item.exitTime,
+      reason: `${NAMES[tank.id]} 在只有一个出口的死角躲过两个方向的来弹，随后冲出出口并脱险。`,
+    });
+  }
+  return marks;
+}
+
+function traceBullet(replay, bulletId, fromTime, toTime) {
+  const data = replay.frames;
+  const first = frameAt(replay, fromTime);
+  const last = frameAt(replay, toTime);
+  let prior = null;
+  let found = false;
+  let maxBounces = 0;
+  let pathLength = 0;
+  for (let i = first; i <= last; i += 1) {
+    let current = null;
+    for (let p = bulletsAt(replay, i); p < frameEnd(replay, i); p += BULLET_FIELDS) {
+      if (data[p] !== bulletId) continue;
+      current = { x: data[p + 1], y: data[p + 2], bounces: data[p + 4] };
+      break;
+    }
+    if (!current) continue;
+    found = true;
+    maxBounces = Math.max(maxBounces, current.bounces);
+    if (prior && prior.bounces === current.bounces) {
+      pathLength += Math.hypot(current.x - prior.x, current.y - prior.y);
+    }
+    prior = current;
+  }
+  return found ? { maxBounces, pathLength } : null;
+}
+
+function bankShotMarks(replay, eliminations, events, rankOf) {
+  const fires = new Map();
+  for (const event of events) {
+    if (event.type === 'fire' && event.bulletId != null) fires.set(event.bulletId, event);
+  }
+  const marks = [];
+  for (const kill of eliminations) {
+    if (kill.killerId === kill.victimId || kill.bulletId == null) continue;
+    if ((kill.bounces ?? 0) < BANK_MIN_BOUNCES) continue;
+    const fire = fires.get(kill.bulletId);
+    if (!fire || fire.tankId !== kill.killerId) continue;
+    const killerIndex = replay.tanks.findIndex(({ id }) => id === kill.killerId);
+    const victimIndex = replay.tanks.findIndex(({ id }) => id === kill.victimId);
+    if (killerIndex < 0 || victimIndex < 0) continue;
+    const firePose = tankPoseAt(replay, killerIndex, fire.time);
+    const victimPose = tankPoseAt(replay, victimIndex, fire.time);
+    if (!firePose.alive || !victimPose.alive) continue;
+    if (!segmentBlocked(firePose.x, firePose.y, victimPose.x, victimPose.y, replay.walls ?? [])) continue;
+    const trace = traceBullet(replay, kill.bulletId, fire.time, kill.time);
+    const bounces = Math.max(kill.bounces, trace?.maxBounces ?? 0);
+    if (bounces < BANK_MIN_BOUNCES) continue;
+    const mark = {
+      type: 'bank-shot', tank: kill.killerId, start: fire.time, end: kill.time,
+      action: `kill:${kill.killerId}:${kill.victimId}:${kill.time.toFixed(3)}`,
+      reason: `${NAMES[kill.killerId]} 隔墙开火，子弹反弹 ${bounces} 次后淘汰 ${NAMES[kill.victimId]}。`,
+    };
+    rankOf.set(mark, trace?.pathLength ?? (kill.time - fire.time));
+    marks.push(mark);
+  }
+  return marks;
+}
+
+function sameDodgeAction(a, b) {
+  if (a.tank !== b.tank) return false;
+  if (!DODGE_MARKS.has(a.type) || !DODGE_MARKS.has(b.type)) return false;
+  const overlap = Math.min(a.end, b.end) - Math.max(a.start, b.start);
+  if (overlap <= EPS) return false;
+  const shorter = Math.min(a.end - a.start, b.end - b.start);
+  return shorter <= EPS || overlap >= shorter * 0.5 - EPS;
+}
+
+function dedupeMarks(marks, rankOf) {
+  const ordered = marks
+    .map((mark, index) => ({ mark, index }))
+    .sort((a, b) => (MARK_PRIORITY[b.mark.type] ?? -1) - (MARK_PRIORITY[a.mark.type] ?? -1)
+      || (rankOf.get(a.mark) ?? Infinity) - (rankOf.get(b.mark) ?? Infinity)
+      || a.mark.start - b.mark.start
+      || a.index - b.index);
+  const kept = [];
+  for (const { mark } of ordered) {
+    const duplicate = kept.some((other) => {
+      if (sameDodgeAction(other, mark)) return true;
+      return KILL_MARKS.has(other.type) && KILL_MARKS.has(mark.type)
+        && other.tank === mark.tank && other.action != null && other.action === mark.action;
+    });
+    if (!duplicate) kept.push(mark);
+  }
+  return kept;
+}
+
+export function analyzeReplay({ replay, behavior, events }, options = {}) {
+  const pincerS = options.clutchPincerS ?? CLUTCH_PINCER_S;
+  const finishS = options.clutchFinishS ?? CLUTCH_FINISH_S;
+  const needleExtra = options.needleExtra ?? NEEDLE_EXTRA;
+  const deadEndExtra = options.deadEndExtra ?? DEAD_END_EXTRA;
+  const clutchExtra = options.clutchExtra ?? PASS_SCAN_EXTRA;
+  const marks = [];
+  const rankOf = new Map();
   const deaths = new Map();
   const eliminations = [];
   for (const event of events.filter((e) => e.type === 'kill').sort((a, b) => a.time - b.time)) {
@@ -229,15 +676,13 @@ export function analyzeReplay({ replay, behavior, events }) {
     deaths.set(event.victimId, event.time);
     eliminations.push(event);
   }
-  const isTight = (pass) => pass.gapSq <= (replay.hitRadius + NEAR_EXTRA) ** 2;
+  const nearPasses = collectNearPasses(replay);
   for (const dodge of behavior.dodges) {
     const tank = replay.tanks.findIndex(({ id }) => id === dodge.tank);
     if (tank < 0) continue;
     const passes = dodgePasses(replay, dodge, tank, deaths.get(dodge.tank) ?? Infinity);
     if (!passes.length) continue;
-    if (!passesByTank.has(dodge.tank)) passesByTank.set(dodge.tank, []);
-    passesByTank.get(dodge.tank).push(...passes);
-    if (passes.length >= MIN_DODGE_BULLETS && passes.some(isTight)) {
+    if (passes.length >= MIN_DODGE_BULLETS && passes.some((pass) => pass.gapSq <= (replay.hitRadius + NEAR_EXTRA) ** 2)) {
       marks.push({
         type: 'multi-dodge', tank: dodge.tank, start: dodge.t0,
         end: Math.max(dodge.t1, ...passes.map(({ time }) => time)),
@@ -247,46 +692,31 @@ export function analyzeReplay({ replay, behavior, events }) {
   }
 
   const winner = behavior.winnerId;
-  if (eliminations.length === replay.tanks.length - 1 && !deaths.has(winner)) {
-    const passes = (passesByTank.get(winner) ?? []).sort((a, b) => a.time - b.time);
-    const win = winningPlay(winner, eliminations, passes, isTight);
-    if (win) marks.push(win);
+  const winnerIndex = replay.tanks.findIndex(({ id }) => id === winner);
+  if (winnerIndex >= 0) {
+    const clutchPasses = nearPasses[winnerIndex].filter((pass) => pass.gap <= replay.hitRadius + clutchExtra);
+    const clutch = clutchMark(replay, winnerIndex, eliminations, clutchPasses, deaths, pincerS, finishS);
+    if (clutch) marks.push(clutch);
   }
 
-  for (const { id: tank } of replay.tanks) {
-    const kills = eliminations.filter((e) => e.killerId === tank && e.victimId !== tank);
-    const death = eliminations.find((e) => e.victimId === tank);
-    const waves = [];
-    for (let i = 1; i < kills.length; i += 1) {
-      const end = kills[i].time;
-      const double = end - kills[i - 1].time <= 4 + EPS;
-      const triple = i >= 2 && end - kills[i - 2].time <= 8 + EPS;
-      if (!double && !triple) continue;
-      const first = i - (triple ? 2 : 1);
-      // Merge windows sharing an elimination, not merely nearby timestamps.
-      const wave = waves.at(-1);
-      if (wave && first <= wave.last) wave.last = i;
-      else waves.push({ first, last: i });
-      if (double && death && death.time > end + EPS && death.time - end <= 2 + EPS
-        && death.killerId !== tank && (deaths.get(death.killerId) ?? Infinity) > death.time) {
-        const trade = { type: 'trade', tank, start: kills[i - 1].time, end: death.time,
-          reason: `${NAMES[tank]} 双杀后被 ${NAMES[death.killerId]} 淘汰。` };
-        waves.at(-1).trade = trade;
-      }
-    }
-    for (const { first, last, trade } of waves) {
-      const start = kills[first].time;
-      const end = kills[last].time;
-      if (marks.some((m) => m.tank === tank && ['clutch', 'duel'].includes(m.type) && m.end === end)) continue;
-      marks.push(trade ?? { type: 'burst', tank, start, end,
-        reason: `${NAMES[tank]} 在 ${(end - start).toFixed(1)} 秒内击杀 ${last - first + 1} 个目标。` });
-    }
+  const grid = deadEndGrid(replay);
+  for (let tank = 0; tank < replay.tanks.length; tank += 1) {
+    marks.push(...needleMarks(replay, tank, nearPasses[tank], deaths, needleExtra));
+    marks.push(...deadEndMarks(replay, tank, nearPasses[tank], deaths, grid, deadEndExtra));
   }
+  marks.push(...bankShotMarks(replay, eliminations, events, rankOf));
 
-  marks.sort((a, b) => a.start - b.start);
-  const best = ['clutch', 'trade', 'duel', 'burst'].map((type) => marks.find((m) => m.type === type))
-    .find(Boolean) ?? marks[0];
-  return { marks, reason: best?.reason ?? '', tanks: behavior.tanks };
+  const filtered = dedupeMarks(marks, rankOf);
+  for (const mark of filtered) delete mark.action;
+  filtered.sort((a, b) => a.start - b.start);
+  const best = ['clutch', 'dead-end', 'bank-shot', 'needle', 'multi-dodge']
+    .map((type) => {
+      const found = filtered.filter((mark) => mark.type === type);
+      if (type !== 'bank-shot' || found.length < 2) return found[0];
+      return found.reduce((a, b) => ((rankOf.get(b) ?? Infinity) < (rankOf.get(a) ?? Infinity) ? b : a));
+    })
+    .find(Boolean) ?? filtered[0];
+  return { marks: filtered, reason: best?.reason ?? '', tanks: behavior.tanks };
 }
 
 // The same versioned module is the worker entry point; no import map is

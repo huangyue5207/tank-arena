@@ -102,7 +102,7 @@ test('every tank predicts ricochets about three seconds out', () => {
   assert.equal(CLAUDE.threat.bounceDepth, 3);
   assert.equal(GEMINI.threat.bounceDepth, 2);
   assert.equal(GPT.threat.bounceDepth, 4);
-  assert.equal(DEEPSEEK.threat.bounceDepth, 1);
+  assert.equal(DEEPSEEK.threat.bounceDepth, 2);
   assert.equal(DOUBAO.threat.bounceDepth, undefined);
   assert.equal(GEMINI.threat.maxThreats, 11);
   assert.equal(GPT.threat.maxThreats, 14);
@@ -140,7 +140,7 @@ test('bounce look-ahead follows the depth ladder', () => {
   ];
   const self = { id: 'claude', x: 220, y: 220 };
   const bullet = { id: 9, x: 428, y: 28, vx: 180, vy: 180, ownerId: 'gpt', bounces: 0 };
-  for (const [id, skill] of [['gpt', GPT], ['claude', CLAUDE], ['gemini', GEMINI]]) {
+  for (const [id, skill] of [['gpt', GPT], ['claude', CLAUDE], ['gemini', GEMINI], ['deepseek', DEEPSEEK]]) {
     const threats = collectThreats(self, [bullet], walls, skill.threat, 'gpt');
     const later = threats.find((shot) => shot.start > 1);
     assert.ok(later, `${id} missed the second bounce`);
@@ -148,7 +148,7 @@ test('bounce look-ahead follows the depth ladder', () => {
     assert.ok(later.time < skill.threat.bounceHorizon);
     assert.ok(Math.hypot(later.x - 300, later.y - 300) < 2);
   }
-  for (const [id, skill] of [['deepseek', DEEPSEEK], ['doubao', DOUBAO]]) {
+  for (const [id, skill] of [['doubao', DOUBAO]]) {
     const threats = collectThreats(self, [bullet], walls, skill.threat, 'gpt');
     assert.ok(threats.every((shot) => shot.start < 0.5), `${id} followed a later ricochet`);
   }
@@ -236,9 +236,9 @@ const POINT_BLANK_BANK = {
   ],
 };
 
-test('a clean 45-degree bank is taken by claude and gemini only', () => {
+test('a clean 45-degree bank is taken by claude, gemini and enhanced deepseek only', () => {
   const fired = Object.fromEntries(LADDER.map(([id, factory]) => [id, firesWithin(factory, id, CLEAN_BANK)]));
-  assert.deepEqual(fired, { claude: true, gemini: true, gpt: false, deepseek: false, doubao: false });
+  assert.deepEqual(fired, { claude: true, gemini: true, gpt: false, deepseek: true, doubao: false });
 });
 
 test('a grazing low-quality bank is greedy gemini territory, not claude', () => {
@@ -401,6 +401,24 @@ test('evade micro-maneuver capability follows the model ladder', () => {
   assert.equal(GPT.evade.fullArcs, true);
   assert.equal(DEEPSEEK.evade.fullArcs, false);
   assert.equal(DOUBAO.evade.fullArcs, false);
+  assert.equal(DEEPSEEK.evade.pivotDash, true);
+});
+
+test('enhanced deepseek still trails gemini on the skill ladder', () => {
+  assert.ok(DEEPSEEK.threat.horizon < GEMINI.threat.horizon);
+  assert.ok(DEEPSEEK.threat.width < GEMINI.threat.width);
+  assert.ok(DEEPSEEK.threat.graze < GEMINI.threat.graze);
+  assert.ok(DEEPSEEK.threat.maxThreats < GEMINI.threat.maxThreats);
+  assert.ok(DEEPSEEK.threat.bounceDepth <= GEMINI.threat.bounceDepth);
+  assert.ok(DEEPSEEK.fire.noise > GEMINI.fire.noise);
+  assert.ok(DEEPSEEK.fire.lead < GEMINI.fire.lead);
+  assert.ok(DEEPSEEK.fire.limit > GEMINI.fire.limit);
+  assert.ok(DEEPSEEK.fire.pocket <= GEMINI.fire.pocket);
+  assert.ok(DEEPSEEK.bank.minQuality > GEMINI.bank.minQuality);
+  assert.ok(DEEPSEEK.bank.maxLength < GEMINI.bank.maxLength);
+  assert.ok(DEEPSEEK.evade.horizon < GEMINI.evade.horizon);
+  assert.ok(DEEPSEEK.evade.tightMargin > GEMINI.evade.tightMargin);
+  assert.ok(DEEPSEEK.evade.commit > GEMINI.evade.commit);
 });
 
 test('stale spawn-era hardcodes are gone', () => {
