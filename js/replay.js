@@ -601,6 +601,70 @@ function traceBullet(replay, bulletId, fromTime, toTime) {
   return found ? { maxBounces, pathLength } : null;
 }
 
+function bulletPathPoints(replay, bulletId, ownerIndex, fromTime, toTime) {
+  const data = replay.frames;
+  const first = frameAt(replay, fromTime);
+  const last = frameAt(replay, toTime);
+  const points = [];
+  for (let i = first; i <= last; i += 1) {
+    const time = timeAt(replay, i);
+    if (time < fromTime - 0.06 || time > toTime + 0.06) continue;
+    for (let p = bulletsAt(replay, i); p < frameEnd(replay, i); p += BULLET_FIELDS) {
+      if (data[p] !== bulletId || data[p + 3] !== ownerIndex) continue;
+      points.push({ time, x: data[p + 1], y: data[p + 2], bounces: data[p + 4] });
+      break;
+    }
+  }
+  return points;
+}
+
+function inferBankShotBullet(replay, mark, ownerIndex) {
+  const data = replay.frames;
+  const first = frameAt(replay, mark.start);
+  const last = frameAt(replay, mark.end);
+  const candidates = new Map();
+  for (let i = first; i <= last; i += 1) {
+    const time = timeAt(replay, i);
+    for (let p = bulletsAt(replay, i); p < frameEnd(replay, i); p += BULLET_FIELDS) {
+      if (data[p + 3] !== ownerIndex) continue;
+      const id = data[p];
+      let candidate = candidates.get(id);
+      if (!candidate) {
+        candidate = { id, firstTime: time, lastTime: time, maxBounces: 0 };
+        candidates.set(id, candidate);
+      }
+      candidate.lastTime = time;
+      candidate.maxBounces = Math.max(candidate.maxBounces, data[p + 4]);
+    }
+  }
+  const eligible = [...candidates.values()].filter((candidate) => (
+    candidate.maxBounces >= BANK_MIN_BOUNCES
+    && candidate.firstTime <= mark.start + 0.12
+    && candidate.lastTime >= mark.end - 0.12
+  )).sort((a, b) => (
+    Math.abs(a.firstTime - mark.start) + Math.abs(a.lastTime - mark.end)
+    - Math.abs(b.firstTime - mark.start) - Math.abs(b.lastTime - mark.end)
+    || b.maxBounces - a.maxBounces
+  ));
+  return eligible[0]?.id ?? null;
+}
+
+// Reconstruct the exact bullet path of a bank-shot highlight. New marks carry
+// the bullet id; older saved marks fall back to tracing the shooter's bullet
+// that disappeared at the recorded kill time.
+export function bankShotPath(replay, mark) {
+  if (!replay || mark?.type !== 'bank-shot') return null;
+  const ownerIndex = replay.tanks.findIndex(({ id }) => id === mark.tank);
+  if (ownerIndex < 0) return null;
+  const bulletId = Number.isFinite(mark.bulletId)
+    ? mark.bulletId
+    : inferBankShotBullet(replay, mark, ownerIndex);
+  if (bulletId == null) return null;
+  const points = bulletPathPoints(replay, bulletId, ownerIndex, mark.start, mark.end);
+  if (!points.length) return null;
+  return { bulletId, points };
+}
+
 function bankShotMarks(replay, eliminations, events, rankOf) {
   const fires = new Map();
   for (const event of events) {
@@ -624,6 +688,7 @@ function bankShotMarks(replay, eliminations, events, rankOf) {
     if (bounces < BANK_MIN_BOUNCES) continue;
     const mark = {
       type: 'bank-shot', tank: kill.killerId, start: fire.time, end: kill.time,
+      bulletId: kill.bulletId,
       action: `kill:${kill.killerId}:${kill.victimId}:${kill.time.toFixed(3)}`,
       reason: `${NAMES[kill.killerId]} 隔墙开火，子弹反弹 ${bounces} 次后淘汰 ${NAMES[kill.victimId]}。`,
     };

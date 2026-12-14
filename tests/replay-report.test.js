@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { FLAGSHIP_NAMES, createReplayRenderer } from '../js/replay-video.js';
+import { createReplayCapture } from '../js/replay.js';
 
 function mockCtx() {
   const calls = [];
@@ -18,8 +19,8 @@ function mockCtx() {
     fillText(...args) { calls.push(['fillText', ...args]); },
     measureText(text) { return { width: text.length * 16 }; },
     beginPath() {},
-    moveTo() {},
-    lineTo() {},
+    moveTo(...args) { calls.push(['moveTo', ...args]); },
+    lineTo(...args) { calls.push(['lineTo', ...args]); },
     stroke() {},
     arc() {},
     fill() {},
@@ -92,4 +93,41 @@ test('the replay ending draws the same match report as the live results screen',
   assert.ok(text.includes('本局结果：gpt 获胜 (1.0 秒)'));
   assert.ok(text.some((line) => line.includes('前 60%')));
   assert.ok(text.includes('0.4秒 gpt 击杀 claude，1 次反弹'));
+});
+
+test('the replay renderer draws the bank-shot bullet path during its window', () => {
+  let packet;
+  const capture = createReplayCapture((value) => { packet = value; }, 16);
+  const world = {
+    time: 0,
+    walls: [],
+    bullets: [],
+    tanks: [
+      { id: 'doubao', name: 'doubao', color: '#fb8c00', x: 100, y: 100, heading: 0, turret: 0, alive: true, kills: 0 },
+      { id: 'claude', name: 'claude', color: '#43a047', x: 300, y: 300, heading: 0, turret: 0, alive: true, kills: 0 },
+    ],
+  };
+  capture.start(world, { gameIndex: 1, totals: {} }, 1);
+  for (let i = 1; i <= 180; i += 1) {
+    const time = i / 60;
+    world.time = time;
+    world.bullets = time >= 1 && time <= 2 ? [{
+      id: 10, ownerId: 'doubao', x: 50 + 100 * (time - 1), y: 600,
+      bounces: time >= 1.8 ? 2 : time >= 1.5 ? 1 : 0, vx: 0, vy: 0, age: 0, alive: true,
+    }] : [];
+    capture.frame(world, []);
+  }
+  capture.finish({ duration: 3, winnerId: null, tanks: {}, dodges: [] }, '测试', {});
+  const ctx = mockCtx();
+  const canvas = { getContext: () => ctx };
+  const draw = createReplayRenderer(canvas, packet.replay, {
+    seriesNumber: 1,
+    gameIndex: 1,
+    marks: [{ type: 'bank-shot', tank: 'doubao', start: 1, end: 2, bulletId: 10, reason: '测试' }],
+  });
+  const pathLines = () => ctx.calls.filter((call) => call[0] === 'lineTo' && Math.abs(call[2] - 600) < 1).length;
+  draw(0.5);
+  assert.equal(pathLines(), 0);
+  draw(1.5);
+  assert.ok(pathLines() > 0);
 });

@@ -1,7 +1,7 @@
 import { WORLD_WIDTH, WORLD_HEIGHT } from './physics.js';
 import { renderWorld } from './render.js';
 import { formatTimer } from './stats.js';
-import { replayWorld } from './replay.js';
+import { bankShotPath, replayWorld } from './replay.js';
 
 const HEADER = 54;
 const FOOTER = 74;
@@ -15,6 +15,9 @@ export const FLAGSHIP_NAMES = {
 };
 const FPS = 30;
 const RESULT_SECONDS = 3;
+const BANK_PATH_COLOR = '#f59e0b';
+const BANK_PATH_HALO = 'rgba(17, 17, 17, 0.55)';
+const BANK_PATH_HOLD_S = 2.6;
 const HIGHLIGHT_TYPES = {
   'multi-dodge': '精彩走位',
   clutch: '绝境翻盘',
@@ -102,11 +105,114 @@ export function drawMatchReport(ctx, report) {
   ctx.restore();
 }
 
+function strokePolyline(ctx, points, width, color) {
+  if (points.length < 2) return;
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i].x, points[i].y);
+  ctx.lineWidth = width;
+  ctx.strokeStyle = color;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.stroke();
+}
+
+function bankPathAt(points, time) {
+  if (!points.length || time < points[0].time - 1e-9) return [];
+  const visible = [];
+  for (const point of points) {
+    if (point.time <= time + 1e-9) {
+      visible.push(point);
+      continue;
+    }
+    const prior = visible.at(-1);
+    if (prior) {
+      const span = point.time - prior.time;
+      if (span > 0) {
+        const ratio = Math.max(0, Math.min(1, (time - prior.time) / span));
+        visible.push({
+          time, x: prior.x + (point.x - prior.x) * ratio, y: prior.y + (point.y - prior.y) * ratio,
+        });
+      }
+    }
+    break;
+  }
+  return visible;
+}
+
+function drawPathArrow(ctx, points, color) {
+  for (let i = points.length - 1; i > 0; i -= 1) {
+    const from = points[i - 1];
+    const to = points[i];
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    if (Math.hypot(dx, dy) < 0.5) continue;
+    const angle = Math.atan2(dy, dx);
+    const size = 7;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(to.x, to.y);
+    ctx.lineTo(to.x - Math.cos(angle - 0.5) * size, to.y - Math.sin(angle - 0.5) * size);
+    ctx.lineTo(to.x - Math.cos(angle + 0.5) * size, to.y - Math.sin(angle + 0.5) * size);
+    ctx.closePath();
+    ctx.fill();
+    return;
+  }
+}
+
+function buildBankPaths(replay, details) {
+  const paths = [];
+  for (const mark of details.marks ?? []) {
+    if (mark?.type !== 'bank-shot' || !Number.isFinite(mark.start) || !Number.isFinite(mark.end)) continue;
+    const path = bankShotPath(replay, mark);
+    if (!path || path.points.length < 2) continue;
+    const bounces = [];
+    for (let i = 1; i < path.points.length; i += 1) {
+      if (path.points[i].bounces > path.points[i - 1].bounces) bounces.push(path.points[i]);
+    }
+    paths.push({ mark, points: path.points, bounces });
+  }
+  return paths;
+}
+
+function drawBankPaths(ctx, paths, time) {
+  for (const { mark, points, bounces } of paths) {
+    if (time < mark.start - 0.05 || time > mark.end + BANK_PATH_HOLD_S) continue;
+    const fade = time <= mark.end ? 1 : Math.max(0, 1 - (time - mark.end) / BANK_PATH_HOLD_S);
+    if (fade <= 0) continue;
+    const visible = bankPathAt(points, Math.min(time, mark.end));
+    if (!visible.length) continue;
+    ctx.save();
+    if (time < mark.end) {
+      ctx.globalAlpha = 0.22 * fade;
+      strokePolyline(ctx, points, 2.5, BANK_PATH_COLOR);
+    }
+    ctx.globalAlpha = 0.6 * fade;
+    strokePolyline(ctx, visible, 5.5, BANK_PATH_HALO);
+    ctx.globalAlpha = 0.95 * fade;
+    strokePolyline(ctx, visible, 2.6, BANK_PATH_COLOR);
+    drawPathArrow(ctx, visible, BANK_PATH_COLOR);
+    for (const bounce of bounces) {
+      if (bounce.time > time + 1e-9) continue;
+      ctx.globalAlpha = fade;
+      ctx.beginPath();
+      ctx.arc(bounce.x, bounce.y, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = BANK_PATH_COLOR;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
 export function createReplayRenderer(canvas, replay, details) {
   canvas.width = WORLD_WIDTH;
   canvas.height = WORLD_HEIGHT + HEADER + FOOTER;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('此浏览器无法绘制回放。');
+  const bankPaths = buildBankPaths(replay, details);
   return (time) => {
     const world = replayWorld(replay, time);
     const atEnd = time >= replay.duration;
@@ -116,6 +222,7 @@ export function createReplayRenderer(canvas, replay, details) {
     ctx.save();
     ctx.translate(0, HEADER);
     renderWorld(ctx, world);
+    drawBankPaths(ctx, bankPaths, time);
     ctx.restore();
 
     ctx.font = 'bold 22px system-ui, sans-serif';

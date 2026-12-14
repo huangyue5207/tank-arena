@@ -4,7 +4,7 @@ import { createGame, RESULTS_DWELL_S, skipToNextGame, tick } from '../js/game.js
 import { getWalls } from '../js/map.js';
 import { TICK_DT } from '../js/physics.js';
 import { SERIES_LENGTH } from '../js/scoring.js';
-import { analyzeReplay, createReplayCapture, frameAt, replayWorld } from '../js/replay.js';
+import { analyzeReplay, bankShotPath, createReplayCapture, frameAt, replayWorld } from '../js/replay.js';
 
 const tanks = ['doubao', 'claude', 'gemini', 'gpt', 'deepseek'].map((id) => ({
   id, name: id, color: '#333', x: 0, y: 0, heading: 0, turret: 0, alive: true, kills: 0,
@@ -269,7 +269,7 @@ function bankPacket({
       world.bullets = [];
       if (time >= fireTime && time < killTime) {
         const progress = (time - fireTime) / Math.max(0.001, killTime - fireTime);
-        world.bullets.push(bullet(bulletId, 'doubao', 500, 500, Math.min(bounces, Math.floor(progress * bounces))));
+        world.bullets.push(bullet(bulletId, 'doubao', 500, 500, Math.min(bounces, Math.floor(progress * (bounces + 1)))));
       }
       const events = [];
       if (Math.abs(time - fireTime) < 1e-9) events.push({ type: 'fire', time: fireTime, bulletId: fireId, tankId: fireTank });
@@ -292,6 +292,22 @@ test('bank shot needs a wall-blocked firing line and two bounces by the same bul
   assert.deepEqual(types(bankPacket({ bounces: 1 })), []);
   assert.deepEqual(types(bankPacket({ fireId: 11 })), []);
   assert.deepEqual(types(bankPacket({ fireTank: 'claude' })), []);
+});
+
+test('bank shot marks keep the bullet id and expose its bounce path, including old marks', () => {
+  const packet = bankPacket();
+  const [mark] = analyzeReplay(packet).marks;
+  assert.equal(mark.bulletId, 10);
+  const path = bankShotPath(packet.replay, mark);
+  assert.equal(path.bulletId, 10);
+  assert.ok(path.points.length >= 2);
+  assert.ok(path.points.every((point) => point.time >= mark.start - 0.06 && point.time <= mark.end + 0.06));
+  assert.ok(path.points.some((point) => point.bounces >= 2));
+  const legacy = { ...mark };
+  delete legacy.bulletId;
+  const inferred = bankShotPath(packet.replay, legacy);
+  assert.equal(inferred.bulletId, 10);
+  assert.ok(inferred.points.length >= 2);
 });
 
 test('bank shots prefer the more compact trajectory for the match summary and keep independent shots', () => {
