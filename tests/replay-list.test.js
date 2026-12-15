@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { highlightLabel, listHighlightLines } from '../js/replay-video.js';
+import { filterHighlightMarks, highlightLabel, highlightTypeChoices, listHighlightLines } from '../js/replay-video.js';
 
 test('the replay list keeps every highlight in one match', () => {
   const lines = listHighlightLines({
@@ -29,6 +29,32 @@ test('new highlight types use their own labels and reasons', () => {
   assert.deepEqual(lines.map((line) => line.label), ['穿针引线', '隔墙神球', '死角逃生']);
   assert.deepEqual(lines.map((line) => line.time), ['0:01.0', '0:02.0', '0:03.0']);
   assert.equal(highlightLabel('unknown'), '精彩时刻');
+});
+
+test('highlight filters keep the original segment and combine type with model', () => {
+  const details = {
+    marks: [
+      { type: 'needle', tank: 'doubao', start: 1, reason: '豆包穿过弹幕。' },
+      { type: 'bank-shot', tank: 'gpt', start: 4, reason: 'GPT 隔墙命中。' },
+      { type: 'needle', tank: 'gpt', start: 9, reason: 'GPT 穿过弹幕。' },
+    ],
+  };
+  assert.deepEqual(filterHighlightMarks(details, {}).map(({ index }) => index), [0, 1, 2]);
+  assert.deepEqual(filterHighlightMarks(details, { type: 'needle', tank: 'gpt' }), [
+    { mark: details.marks[2], index: 2 },
+  ]);
+  assert.deepEqual(filterHighlightMarks(details, { tank: 'claude' }), []);
+  assert.deepEqual(filterHighlightMarks({ marks: [{ type: 'needle', start: 1 }] }, { tank: 'gpt' }), []);
+});
+
+test('type choices keep the current rules and add only legacy types that were saved', () => {
+  assert.deepEqual(highlightTypeChoices([]).map((choice) => choice.label), [
+    '精彩走位', '绝境翻盘', '穿针引线', '隔墙神球', '死角逃生',
+  ]);
+  const choices = highlightTypeChoices([{ marks: [{ type: 'burst' }, { type: 'needle' }] }]);
+  assert.deepEqual(choices.map((choice) => choice.id), [
+    'multi-dodge', 'clutch', 'needle', 'bank-shot', 'dead-end', 'burst',
+  ]);
 });
 
 test('old saved highlight types keep their historical labels', () => {

@@ -164,6 +164,10 @@ test('the page exposes live speed controls and versions every module', () => {
   assert.match(html, /K this game · total this series/);
   assert.match(html, /title="kills this series"/);
   assert.match(html, /class="series-kills"/);
+  assert.match(html, /id="replay-filter-type"/);
+  assert.match(html, /id="replay-filter-model"/);
+  assert.match(html, /全部类型/);
+  assert.match(html, /全部模型/);
   assert.match(html, /id="btn-bgm"/);
   assert.match(css, /#stage\s*\{[^}]*display:\s*flex/);
   assert.match(css, /#scoreboard\s*\{[^}]*position:\s*static/);

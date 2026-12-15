@@ -1,5 +1,5 @@
 import { createReplayArchive, createReplayStore } from './replay-archive.js';
-import { canExportReplay, createReplayRenderer, exportReplayVideo, highlightLabel, listHighlightLines } from './replay-video.js';
+import { FLAGSHIP_NAMES, canExportReplay, createReplayRenderer, exportReplayVideo, filterHighlightMarks, highlightLabel, highlightTypeChoices, listHighlightLines } from './replay-video.js';
 import { formatTimer } from './stats.js';
 
 function node(tag, text, className) {
@@ -21,6 +21,8 @@ export function mountReplayLibrary(root) {
   const count = root.querySelector('#replay-count');
   const dialog = root.querySelector('#replay-library');
   const list = root.querySelector('#replay-list');
+  const typeSelect = root.querySelector('#replay-filter-type');
+  const modelSelect = root.querySelector('#replay-filter-model');
   const status = root.querySelector('#replay-status');
   const viewer = root.querySelector('#replay-viewer');
   const canvas = root.querySelector('#replay-canvas');
@@ -46,30 +48,54 @@ export function mountReplayLibrary(root) {
     openButton.classList.add('has-notice');
   }
 
+  function fillSelect(select, choices) {
+    const current = choices.some((choice) => choice.id === select.value) ? select.value : '';
+    select.replaceChildren(
+      new Option(select.dataset.all, ''),
+      ...choices.map((choice) => new Option(choice.label, choice.id)),
+    );
+    select.value = current;
+  }
+
   function renderList() {
     count.textContent = String(entries.size);
+    const saved = [...entries.values()];
+    fillSelect(typeSelect, highlightTypeChoices(saved));
+    const type = typeSelect.value;
+    const tank = modelSelect.value;
+    const filtering = type !== '' || tank !== '';
     if (!entries.size) {
       list.replaceChildren(node('li', '还没有达到入选门槛的对局。'));
       return;
     }
-    const sorted = [...entries.values()].sort((a, b) => b.recordedAt - a.recordedAt);
-    list.replaceChildren(...sorted.map((details) => {
-      const { seriesNumber, gameIndex, resultTitle, marks, recordedAt } = details;
+    const visible = saved
+      .sort((a, b) => b.recordedAt - a.recordedAt)
+      .map((details) => ({ details, matched: filterHighlightMarks(details, { type, tank }) }))
+      .filter(({ details, matched }) => matched.length || (!filtering && !(details.marks ?? []).length));
+    if (!visible.length) {
+      list.replaceChildren(node('li', '没有符合当前筛选的回放。'));
+      return;
+    }
+    list.replaceChildren(...visible.map(({ details, matched }) => {
+      const { seriesNumber, gameIndex, resultTitle, recordedAt } = details;
       const item = node('li', '', 'replay-entry');
       const title = node('h3', `系列 ${seriesNumber} · 第 ${gameIndex} 局`);
       const date = node('time', new Date(recordedAt).toLocaleString(), 'replay-date');
       date.dateTime = new Date(recordedAt).toISOString();
       const highlights = node('ul', '', 'replay-marks');
-      for (const [index, line] of listHighlightLines(details).entries()) {
+      const lines = matched.length
+        ? matched.map(({ mark }) => ({
+          time: formatTimer(mark.start), label: highlightLabel(mark.type), reason: mark.reason, start: mark.start,
+        }))
+        : listHighlightLines(details).map((line) => ({ ...line, start: null }));
+      for (const line of lines) {
         const row = node('li');
-        if (line.time) {
-          row.append(button(`${line.time} · ${line.label}`, () => showPreview(details, marks[index].start)));
-        }
+        if (line.time) row.append(button(`${line.time} · ${line.label}`, () => showPreview(details, line.start)));
         row.append(node('p', line.reason, 'replay-reason'));
         highlights.append(row);
       }
       const actions = node('div', '', 'replay-actions');
-      const viewButton = button('查看回放', () => showPreview(details));
+      const viewButton = button('查看回放', () => showPreview(details, filtering ? matched[0].mark.start : undefined));
       const downloadButton = button('下载视频', () => startExport(details));
       downloadButton.disabled = !exportSupported || !!activeExport;
       actions.append(viewButton, downloadButton);
@@ -183,6 +209,9 @@ export function mountReplayLibrary(root) {
     }
   }
 
+  fillSelect(modelSelect, Object.entries(FLAGSHIP_NAMES).map(([id, label]) => ({ id, label })));
+  typeSelect.addEventListener('change', renderList);
+  modelSelect.addEventListener('change', renderList);
   play.addEventListener('click', () => (animation === undefined ? startPreview() : stopPreview()));
   seek.addEventListener('input', () => {
     stopPreview();

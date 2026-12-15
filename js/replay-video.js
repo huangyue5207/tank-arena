@@ -35,8 +35,23 @@ const HIGHLIGHT_TYPES = {
   outnumbered: '一打多',
 };
 
+const CURRENT_TYPES = ['multi-dodge', 'clutch', 'needle', 'bank-shot', 'dead-end'];
+
 export function highlightLabel(type) {
   return HIGHLIGHT_TYPES[type] ?? '精彩时刻';
+}
+
+export function filterHighlightMarks(details, { type = '', tank = '' } = {}) {
+  return (details.marks ?? [])
+    .map((mark, index) => ({ mark, index }))
+    .filter(({ mark }) => (type === '' || mark.type === type) && (tank === '' || mark.tank === tank));
+}
+
+export function highlightTypeChoices(entries) {
+  const present = new Set(entries.flatMap((entry) => (entry.marks ?? []).map((mark) => mark.type)));
+  return Object.keys(HIGHLIGHT_TYPES)
+    .filter((type) => CURRENT_TYPES.includes(type) || present.has(type))
+    .map((type) => ({ id: type, label: HIGHLIGHT_TYPES[type] }));
 }
 
 export function listHighlightLines(details) {

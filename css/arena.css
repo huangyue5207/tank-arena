@@ -377,6 +377,17 @@ html, body {
 #replay-status, #replay-export { color: #8a4007; }
 #replay-status:empty { display: none; }
 #replay-export { margin: 8px 0; font-size: 13px; }
+#replay-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 8px 0; font-size: 13px; }
+#replay-filters label { display: flex; align-items: center; gap: 6px; }
+#replay-filters select {
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 6px;
+  border: 1px solid #d4d4d4;
+  border-radius: 4px;
+  background: #fafafa;
+  color: #222;
+}
 #replay-content { display: grid; gap: 12px; }
 #replay-content:has(#replay-viewer:not([hidden])) { grid-template-columns: minmax(195px, 1fr) minmax(0, 2fr); }
 #replay-list, #replay-markers { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
