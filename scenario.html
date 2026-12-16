@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>剧本回放</title>
+  <style>
+    body { margin: 0; background: #f7f7f7; color: #222; font: 14px/1.45 system-ui, sans-serif; }
+    main { width: min(1040px, calc(100% - 32px)); margin: 20px auto; }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    p, label { color: #444; }
+    textarea, input { width: 100%; box-sizing: border-box; font: inherit; border: 1px solid #d4d4d4; border-radius: 4px; padding: 8px; background: #fff; }
+    textarea { min-height: 96px; resize: vertical; }
+    .settings { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; margin: 12px 0; }
+    button { border: 1px solid #d4d4d4; border-radius: 4px; padding: 6px 12px; background: #fafafa; font: inherit; cursor: pointer; }
+    button:disabled { color: #777; cursor: default; }
+    #scenario-status { min-height: 1.4em; color: #8a4007; white-space: pre-wrap; }
+    #scenario-canvas { width: 100%; background: #fff; border: 1px solid #eee; }
+    .player { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+    @media (max-width: 720px) { .settings { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>剧本回放</h1>
+    <p>用自然语言描述一个片段。模型会把它解析成动作，并按真实物理演出。这一页不会进入直播中的对局。</p>
+    <label for="scenario-description">剧本</label>
+    <textarea id="scenario-description" placeholder="例如：豆包被逼在左下死角，躲开左右两发来弹后从唯一出口冲出。"></textarea>
+    <div class="settings">
+      <label>接口地址<input id="scenario-base" autocomplete="off" placeholder="https://example.com/v1" /></label>
+      <label>模型名<input id="scenario-model" autocomplete="off" /></label>
+      <label>密钥<input id="scenario-key" type="password" autocomplete="off" /></label>
+    </div>
+    <button type="button" id="scenario-generate">生成回放</button>
+    <p id="scenario-status" role="status"></p>
+    <canvas id="scenario-canvas" aria-label="剧本回放画面"></canvas>
+    <div class="player"><button type="button" id="scenario-play">播放</button></div>
+  </main>
+  <script type="module" src="js/scenario-page.js"></script>
+</body>
+</html>
