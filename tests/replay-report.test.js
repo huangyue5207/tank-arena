@@ -125,9 +125,31 @@ test('the replay renderer draws the bank-shot bullet path during its window', ()
     gameIndex: 1,
     marks: [{ type: 'bank-shot', tank: 'doubao', start: 1, end: 2, bulletId: 10, reason: '测试' }],
   });
-  const pathLines = () => ctx.calls.filter((call) => call[0] === 'lineTo' && Math.abs(call[2] - 600) < 1).length;
+  const pathXs = () => ctx.calls.filter((call) => call[0] === 'lineTo' && Math.abs(call[2] - 600) < 1).map((call) => call[1]);
   draw(0.5);
-  assert.equal(pathLines(), 0);
-  draw(1.5);
-  assert.ok(pathLines() > 0);
+  assert.equal(pathXs().length, 0);
+  draw(1.9);
+  const during = pathXs();
+  assert.ok(during.length > 1);
+  assert.ok(Math.min(...during) < 70, 'the trail already flown stays on screen');
+  assert.ok(Math.max(...during) < 145, 'the trail does not draw the path still ahead');
+  draw(2.8);
+  const kept = pathXs();
+  assert.ok(Math.min(...kept) < 70, 'the trail remains after the bullet is gone');
+  assert.ok(Math.max(...kept) > 145, 'the finished trail keeps its ending');
+});
+
+test('the ending report can stay hidden', () => {
+  const ctx = mockCtx();
+  const canvas = { getContext: () => ctx };
+  let showReport = false;
+  const draw = createReplayRenderer(canvas, replay(), { seriesNumber: 1, gameIndex: 2, marks: [] }, {
+    showReport: () => showReport,
+  });
+  draw(1);
+  const textOf = () => ctx.calls.filter((call) => call[0] === 'fillText').map((call) => call[1]);
+  assert.equal(textOf().includes('本局结果：gpt 获胜 (1.0 秒)'), false);
+  showReport = true;
+  draw(1);
+  assert.ok(textOf().includes('本局结果：gpt 获胜 (1.0 秒)'));
 });

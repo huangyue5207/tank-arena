@@ -404,6 +404,7 @@ html, body {
 .replay-controls { margin-top: 6px; font-size: 12px; }
 #replay-seek { flex: 1; min-width: 0; }
 #replay-position { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.replay-report-toggle { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 #replay-markers { max-height: 17vh; overflow: auto; }
 #replay-markers li { margin-bottom: 4px; }
 

@@ -29,6 +29,7 @@ export function mountReplayLibrary(root) {
   const play = root.querySelector('#replay-play');
   const seek = root.querySelector('#replay-seek');
   const position = root.querySelector('#replay-position');
+  const reportToggle = root.querySelector('#replay-show-report');
   const markers = root.querySelector('#replay-markers');
   const exportStatus = root.querySelector('#replay-export-status');
   const exportPanel = root.querySelector('#replay-export');
@@ -148,7 +149,12 @@ export function mountReplayLibrary(root) {
       const replay = await store.load(details.id);
       if (token !== previewRequest) return;
       if (replay?.version !== 1) throw new Error('无法读取此回放的画面数据。');
-      preview = { id: details.id, duration: replay.duration, time: 0, draw: createReplayRenderer(canvas, replay, details) };
+      preview = {
+        id: details.id,
+        duration: replay.duration,
+        time: 0,
+        draw: createReplayRenderer(canvas, replay, details, { showReport: () => reportToggle?.checked !== false }),
+      };
       seek.max = String(preview.duration);
       markers.replaceChildren(...details.marks.map((mark) => {
         const marker = button(`${formatTimer(mark.start)} · ${highlightLabel(mark.type)}`, () => {
@@ -184,6 +190,7 @@ export function mountReplayLibrary(root) {
       if (replay?.version !== 1) throw new Error('无法读取此回放的画面数据。');
       let progress = -1;
       const { blob, extension } = await exportReplayVideo(replay, details, {
+        showReport: () => reportToggle?.checked !== false,
         signal: controller.signal,
         onProgress(value) {
           const next = Math.floor(value * 100);
@@ -216,6 +223,9 @@ export function mountReplayLibrary(root) {
   seek.addEventListener('input', () => {
     stopPreview();
     showTime(Number(seek.value));
+  });
+  reportToggle?.addEventListener('change', () => {
+    if (preview) preview.draw(preview.time);
   });
   cancel.addEventListener('click', () => activeExport?.abort());
   openButton.addEventListener('click', () => {

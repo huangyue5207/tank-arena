@@ -166,6 +166,7 @@ test('the page exposes live speed controls and versions every module', () => {
   assert.match(html, /class="series-kills"/);
   assert.match(html, /id="replay-filter-type"/);
   assert.match(html, /id="replay-filter-model"/);
+  assert.match(html, /id="replay-show-report"/);
   assert.match(html, /全部类型/);
   assert.match(html, /全部模型/);
   assert.match(html, /id="btn-bgm"/);

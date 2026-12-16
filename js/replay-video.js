@@ -17,7 +17,6 @@ const FPS = 30;
 const RESULT_SECONDS = 3;
 const BANK_PATH_COLOR = '#f59e0b';
 const BANK_PATH_HALO = 'rgba(17, 17, 17, 0.55)';
-const BANK_PATH_HOLD_S = 2.6;
 const HIGHLIGHT_TYPES = {
   'multi-dodge': '精彩走位',
   clutch: '绝境翻盘',
@@ -192,24 +191,17 @@ function buildBankPaths(replay, details) {
 
 function drawBankPaths(ctx, paths, time) {
   for (const { mark, points, bounces } of paths) {
-    if (time < mark.start - 0.05 || time > mark.end + BANK_PATH_HOLD_S) continue;
-    const fade = time <= mark.end ? 1 : Math.max(0, 1 - (time - mark.end) / BANK_PATH_HOLD_S);
-    if (fade <= 0) continue;
-    const visible = bankPathAt(points, Math.min(time, mark.end));
-    if (!visible.length) continue;
+    if (time < mark.start - 0.05) continue;
+    const trail = bankPathAt(points, Math.min(time, mark.end));
+    if (trail.length < 2) continue;
     ctx.save();
-    if (time < mark.end) {
-      ctx.globalAlpha = 0.22 * fade;
-      strokePolyline(ctx, points, 2.5, BANK_PATH_COLOR);
-    }
-    ctx.globalAlpha = 0.6 * fade;
-    strokePolyline(ctx, visible, 5.5, BANK_PATH_HALO);
-    ctx.globalAlpha = 0.95 * fade;
-    strokePolyline(ctx, visible, 2.6, BANK_PATH_COLOR);
-    drawPathArrow(ctx, visible, BANK_PATH_COLOR);
+    ctx.globalAlpha = 0.6;
+    strokePolyline(ctx, trail, 5.5, BANK_PATH_HALO);
+    ctx.globalAlpha = 0.95;
+    strokePolyline(ctx, trail, 2.6, BANK_PATH_COLOR);
+    drawPathArrow(ctx, trail, BANK_PATH_COLOR);
     for (const bounce of bounces) {
-      if (bounce.time > time + 1e-9) continue;
-      ctx.globalAlpha = fade;
+      if (bounce.time > Math.min(time, mark.end) + 1e-9) continue;
       ctx.beginPath();
       ctx.arc(bounce.x, bounce.y, 4.2, 0, Math.PI * 2);
       ctx.fillStyle = '#fff';
@@ -222,7 +214,12 @@ function drawBankPaths(ctx, paths, time) {
   }
 }
 
-export function createReplayRenderer(canvas, replay, details) {
+function reportEnabled(options) {
+  if (typeof options.showReport === 'function') return options.showReport() !== false;
+  return options.showReport !== false;
+}
+
+export function createReplayRenderer(canvas, replay, details, options = {}) {
   canvas.width = WORLD_WIDTH;
   canvas.height = WORLD_HEIGHT + HEADER + FOOTER;
   const ctx = canvas.getContext('2d');
@@ -262,7 +259,9 @@ export function createReplayRenderer(canvas, replay, details) {
     ctx.textAlign = 'right';
     ctx.fillText('K 本局击杀 · P 系列积分', WORLD_WIDTH - 12, footerY + 58);
     ctx.textAlign = 'left';
-    if (atEnd) drawMatchReport(ctx, replay.report ?? { title: replay.resultTitle, behaviorLine: null, killLogLines: [] });
+    if (atEnd && reportEnabled(options)) {
+      drawMatchReport(ctx, replay.report ?? { title: replay.resultTitle, behaviorLine: null, killLogLines: [] });
+    }
   };
 }
 
@@ -270,7 +269,7 @@ export function canExportReplay() {
   return typeof MediaRecorder !== 'undefined' && typeof globalThis.HTMLCanvasElement?.prototype.captureStream === 'function';
 }
 
-export function exportReplayVideo(replay, details, { signal, onProgress = () => {} } = {}) {
+export function exportReplayVideo(replay, details, { signal, onProgress = () => {}, showReport } = {}) {
   return new Promise((resolve, reject) => {
     if (!canExportReplay()) {
       reject(new Error('此浏览器不支持回放视频导出。'));
@@ -312,7 +311,7 @@ export function exportReplayVideo(replay, details, { signal, onProgress = () => 
     };
     try {
       const canvas = document.createElement('canvas');
-      const draw = createReplayRenderer(canvas, replay, details);
+      const draw = createReplayRenderer(canvas, replay, details, { showReport });
       draw(0);
       stream = canvas.captureStream(FPS);
       const supported = ['video/mp4', 'video/webm;codecs=vp8', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type));
