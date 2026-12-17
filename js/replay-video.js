@@ -17,6 +17,7 @@ const FPS = 30;
 const RESULT_SECONDS = 3;
 const BANK_PATH_COLOR = '#f59e0b';
 const BANK_PATH_HALO = 'rgba(17, 17, 17, 0.55)';
+const BANK_PATH_HOLD_S = 0.1;
 const HIGHLIGHT_TYPES = {
   'multi-dodge': '精彩走位',
   clutch: '绝境翻盘',
@@ -192,6 +193,7 @@ function buildBankPaths(replay, details) {
 function drawBankPaths(ctx, paths, time) {
   for (const { mark, points, bounces } of paths) {
     if (time < mark.start - 0.05) continue;
+    if (time >= mark.end + BANK_PATH_HOLD_S - 1e-9) continue;
     const trail = bankPathAt(points, Math.min(time, mark.end));
     if (trail.length < 2) continue;
     ctx.save();

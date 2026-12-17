@@ -133,10 +133,13 @@ test('the replay renderer draws the bank-shot bullet path during its window', ()
   assert.ok(during.length > 1);
   assert.ok(Math.min(...during) < 70, 'the trail already flown stays on screen');
   assert.ok(Math.max(...during) < 145, 'the trail does not draw the path still ahead');
-  draw(2.8);
+  draw(2.05);
   const kept = pathXs();
-  assert.ok(Math.min(...kept) < 70, 'the trail remains after the bullet is gone');
+  assert.ok(Math.min(...kept) < 70, 'the trail stays briefly after the kill');
   assert.ok(Math.max(...kept) > 145, 'the finished trail keeps its ending');
+  ctx.calls.length = 0;
+  draw(2.1);
+  assert.equal(pathXs().length, 0, 'the trail disappears 0.1 seconds after the kill');
 });
 
 test('the ending report can stay hidden', () => {
